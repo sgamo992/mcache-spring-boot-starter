@@ -11,14 +11,16 @@ import java.lang.reflect.Method;
  * the current tenant identifier with the method name and its parameters.
  *
  * <h2>Key format</h2>
- * <p>When a {@link TenantKeyResolver} returns a non-blank tenant key:
+ * <p>When tenant awareness is enabled ({@code mcache.tenant-aware=true}) and the
+ * {@link TenantKeyResolver} returns a non-blank tenant key:
  * <pre>{@code
  * {tenantKey}_{methodName}/{param1}/{param2}/...
  *
  * Example:  TENANT_A_findProducts/books
  * }</pre>
  *
- * <p>When the tenant key is blank (e.g. {@link NoOpTenantKeyResolver}):
+ * <p>When tenant awareness is disabled (the resolver is then never called) or the tenant key
+ * is blank (e.g. {@link NoOpTenantKeyResolver}):
  * <pre>{@code
  * {methodName}/{param1}/{param2}/...
  *
@@ -48,13 +50,18 @@ public class TenantAwareKeyGenerator implements KeyGenerator {
     private final TenantKeyResolver tenantKeyResolver;
 
     /**
+     * Whether the tenant prefix is applied. When {@code false} the resolver is never invoked.
+     */
+    private final boolean tenantAware;
+
+    /**
      * Generates a cache key for the given target object, method, and parameters.
      *
      * <p>The algorithm:
      * <ol>
-     *   <li>Resolve the tenant key via {@link TenantKeyResolver#resolveTenantKey()}</li>
      *   <li>Build the base key: {@code {methodName}} or {@code {methodName}/{param1}/{param2}/...} when parameters are present</li>
-     *   <li>If the tenant key is not blank, prepend it: {@code {tenantKey}_{baseKey}}</li>
+     *   <li>If tenant awareness is enabled, resolve the tenant key via {@link TenantKeyResolver#resolveTenantKey()}
+     *       and, when it is not blank, prepend it: {@code {tenantKey}_{baseKey}}</li>
      * </ol>
      *
      * @param target the bean on which the cached method is called (not used in key)
@@ -69,6 +76,10 @@ public class TenantAwareKeyGenerator implements KeyGenerator {
         String baseKey = StringUtils.hasText(paramsStr)
                 ? method.getName() + "/" + paramsStr
                 : method.getName();
+
+        if (!tenantAware) {
+            return baseKey;
+        }
 
         // Resolve the tenant prefix
         String tenantKey = tenantKeyResolver.resolveTenantKey();

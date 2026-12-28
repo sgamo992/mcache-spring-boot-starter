@@ -102,7 +102,7 @@ spring.data.redis.password=your-secret   # optional
 
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `mcache.tenant-aware` | `boolean` | `false` | Prepend tenant key to cache keys |
+| `mcache.tenant-aware` | `boolean` | `false` | Prepend the tenant key from the `TenantKeyResolver` bean to cache keys; when `false` the resolver is never called |
 | `mcache.default-ttl-minutes` | `long` | `60` | Default TTL in minutes |
 | `mcache.caches[n].name` | `String` | — | Cache name (matches `@Cacheable(value = "...")`) |
 | `mcache.caches[n].ttl-minutes` | `Long` | `null` (uses default) | TTL override for this cache |
@@ -190,8 +190,12 @@ public void evictProducts(String category, BigDecimal minPrice, BigDecimal maxPr
 
 ## Multi-tenant cache keys (TenantKeyResolver)
 
-To enable per-tenant cache isolation, implement the `TenantKeyResolver` interface
-and register it as a Spring bean:
+To enable per-tenant cache isolation, turn tenant awareness on **and** register a
+`TenantKeyResolver` bean. Both are required:
+
+```properties
+mcache.tenant-aware=true
+```
 
 ```java
 import it.sgamo.mcache.keygen.TenantKeyResolver;
@@ -216,8 +220,13 @@ public class MyTenantKeyResolver implements TenantKeyResolver {
 - Must be URL-safe (avoid `/`, `:`, spaces)
 - Must be stable for the duration of a single request
 
+With `mcache.tenant-aware=false` (the default) the resolver is never called and keys have no
+prefix, even if a resolver bean exists: this lets you switch tenant isolation off per profile
+without removing the bean.
+
 When no `TenantKeyResolver` bean is found in the context, the starter registers
-`NoOpTenantKeyResolver` which returns `""` — keys are generated without any prefix.
+`NoOpTenantKeyResolver` which returns `""` — keys are generated without any prefix. Enabling
+`mcache.tenant-aware` in that case logs a warning at startup.
 
 ---
 

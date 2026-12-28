@@ -6,8 +6,11 @@ import it.sgamo.mcache.keygen.TenantAwareKeyGenerator;
 import it.sgamo.mcache.keygen.TenantKeyResolver;
 import it.sgamo.mcache.redis.MCacheJsonRedisSerializer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
@@ -19,6 +22,7 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+@ExtendWith(OutputCaptureExtension.class)
 class MCacheAutoConfigurationTest {
 
     /**
@@ -75,8 +79,9 @@ class MCacheAutoConfigurationTest {
     }
 
     @Test
-    void cacheKeyGenerator_usesRegisteredTenantKeyResolver() {
+    void cacheKeyGenerator_usesRegisteredTenantKeyResolver_whenTenantAware() {
         contextRunner
+                .withPropertyValues("mcache.tenant-aware=true")
                 .withBean(TenantKeyResolver.class, () -> () -> "TENANT_B")
                 .run(ctx -> {
                     KeyGenerator kg = ctx.getBean("cacheKeyGenerator", KeyGenerator.class);
@@ -84,6 +89,24 @@ class MCacheAutoConfigurationTest {
                     Object key = kg.generate(new Object(), Object.class.getMethods()[0]);
                     assertThat(key.toString()).startsWith("TENANT_B_");
                 });
+    }
+
+    @Test
+    void cacheKeyGenerator_ignoresRegisteredTenantKeyResolver_whenNotTenantAware() {
+        contextRunner
+                .withBean(TenantKeyResolver.class, () -> () -> "TENANT_B")
+                .run(ctx -> {
+                    var kg = ctx.getBean("cacheKeyGenerator", KeyGenerator.class);
+                    var method = Object.class.getMethod("hashCode");
+                    assertThat(kg.generate(new Object(), method)).isEqualTo("hashCode");
+                });
+    }
+
+    @Test
+    void tenantAware_withoutCustomResolver_logsAWarning(CapturedOutput output) {
+        contextRunner
+                .withPropertyValues("mcache.tenant-aware=true")
+                .run(ctx -> assertThat(output).contains("mcache.tenant-aware is enabled but no TenantKeyResolver bean is defined"));
     }
 
     // -------------------------------------------------------------------------

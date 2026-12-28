@@ -111,14 +111,23 @@ public class MCacheAutoConfiguration implements CachingConfigurer {
      * public List<ProductDto> findProducts(String category) { ... }
      * }</pre>
      *
+     * <p>The tenant prefix is applied only when {@code mcache.tenant-aware=true}. Enabling it
+     * without a custom {@link TenantKeyResolver} bean logs a warning, because the no-op resolver
+     * never produces a prefix.
+     *
      * @param tenantKeyResolver the resolver to use (either a custom one or the NoOp fallback)
+     * @param cacheProperties   the cache properties ({@code mcache.tenant-aware})
      * @return a configured {@link TenantAwareKeyGenerator}
      */
     @Bean("cacheKeyGenerator")
     @ConditionalOnMissingBean(KeyGenerator.class)
-    public KeyGenerator cacheKeyGenerator(TenantKeyResolver tenantKeyResolver) {
-        log.debug("Registering TenantAwareKeyGenerator");
-        return new TenantAwareKeyGenerator(tenantKeyResolver);
+    public KeyGenerator cacheKeyGenerator(TenantKeyResolver tenantKeyResolver, MCacheProperties cacheProperties) {
+        var tenantAware = cacheProperties.isTenantAware();
+        if (tenantAware && tenantKeyResolver instanceof NoOpTenantKeyResolver) {
+            log.warn("mcache.tenant-aware is enabled but no TenantKeyResolver bean is defined: cache keys will have no tenant prefix");
+        }
+        log.debug("Registering TenantAwareKeyGenerator (tenant-aware: {})", tenantAware);
+        return new TenantAwareKeyGenerator(tenantKeyResolver, tenantAware);
     }
 
     // -------------------------------------------------------------------------

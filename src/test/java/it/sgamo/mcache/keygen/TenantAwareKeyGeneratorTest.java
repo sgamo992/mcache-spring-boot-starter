@@ -3,6 +3,7 @@ package it.sgamo.mcache.keygen;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,7 +29,7 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withTenantKey_prefixesTenantBeforeBaseKey() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "TENANT_A");
+        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "TENANT_A", true);
 
         Object key = generator.generate(this, DUMMY_METHOD, "arg1", 42);
 
@@ -37,7 +38,7 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withTenantKey_andSingleParam() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "TENANT_X");
+        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "TENANT_X", true);
 
         Object key = generator.generate(this, DUMMY_METHOD, "only");
 
@@ -50,7 +51,7 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withNoOpResolver_returnsBaseKeyWithoutPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver());
+        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), true);
 
         Object key = generator.generate(this, DUMMY_METHOD, "arg1", 99);
 
@@ -59,7 +60,7 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withEmptyTenantKey_returnsBaseKeyWithoutPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "");
+        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "", true);
 
         Object key = generator.generate(this, DUMMY_METHOD, "param");
 
@@ -68,11 +69,32 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withBlankTenantKey_returnsBaseKeyWithoutPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "   ");
+        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "   ", true);
 
         Object key = generator.generate(this, DUMMY_METHOD, "param");
 
         assertThat(key).isEqualTo("dummyMethod/param");
+    }
+
+    // -------------------------------------------------------------------------
+    // Tenant awareness disabled
+    // -------------------------------------------------------------------------
+
+    @Test
+    void generate_tenantAwareDisabled_ignoresCustomResolver() {
+        var generator = new TenantAwareKeyGenerator(() -> "TENANT_A", false);
+
+        assertThat(generator.generate(this, DUMMY_METHOD, "arg1", 42)).isEqualTo("dummyMethod/arg1/42");
+    }
+
+    @Test
+    void generate_tenantAwareDisabled_neverInvokesTheResolver() {
+        var invocations = new AtomicInteger();
+        var generator = new TenantAwareKeyGenerator(() -> "TENANT_" + invocations.incrementAndGet(), false);
+
+        generator.generate(this, DUMMY_METHOD, "arg1", 42);
+
+        assertThat(invocations).hasValue(0);
     }
 
     // -------------------------------------------------------------------------
@@ -81,7 +103,7 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withNoParams_returnsMethodNameOnly() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver());
+        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), true);
 
         Object key = generator.generate(this, DUMMY_METHOD);
 
@@ -90,7 +112,7 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withTenantKey_andNoParams_includesTenantPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "T1");
+        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "T1", true);
 
         Object key = generator.generate(this, DUMMY_METHOD);
 

@@ -42,13 +42,12 @@ public class MCacheProperties {
 
     /**
      * Whether to prepend the tenant key (resolved by {@link it.sgamo.mcache.keygen.TenantKeyResolver})
-     * to every cache key.
+     * to every cache key. When {@code false} the resolver is never called.
      *
      * <p>When {@code true} the key format is:
      * <pre>{@code {tenantKey}_{methodName}/{param1}/{param2}/...}</pre>
      *
-     * <p>When {@code false} (or when no {@code TenantKeyResolver} bean is present) the
-     * key format is:
+     * <p>When {@code false} (or when the resolver returns a blank value) the key format is:
      * <pre>{@code {methodName}/{param1}/{param2}/...}</pre>
      *
      * <p>Default: {@code false}
