@@ -6,7 +6,7 @@
 
     <groupId>it.sgamo</groupId>
     <artifactId>mcache-spring-boot-starter</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>mcache-spring-boot-starter</name>
     <description>Spring Boot auto-configuration starter for multi-tenant Redis cache management</description>
     <url>https://github.com/sgamo992/mcache-spring-boot-starter</url>
