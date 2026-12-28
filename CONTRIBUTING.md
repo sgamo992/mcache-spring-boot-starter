@@ -3,8 +3,7 @@
 Thanks for your interest in improving mcache-spring-boot-starter. Bug reports, documentation fixes
 and pull requests are all welcome.
 
-By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security
-vulnerabilities must not be reported in public issues: see [SECURITY.md](SECURITY.md).
+Security vulnerabilities must not be reported in public issues: see [SECURITY.md](SECURITY.md).
 
 ## Before you start
 
