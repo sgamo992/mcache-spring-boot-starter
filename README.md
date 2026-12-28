@@ -512,7 +512,7 @@ mcache.caches.categoryCache.ttl=1d
 ## Building from source
 
 ```bash
-# Unit and integration tests
+# Unit tests, integration tests and coverage check
 ./mvnw verify
 
 # Build and install to the local Maven repository
@@ -527,7 +527,9 @@ mcache.caches.categoryCache.ttl=1d
 - **unit tests** (`*Test.java`, Surefire) with a mocked `RedisConnectionFactory`, no Redis needed;
 - **integration tests** (`*IT.java`, Failsafe) against a real Redis started by
   [Testcontainers](https://testcontainers.com/). They need Docker; without it the Redis tests are
-  skipped and the build stays green.
+  skipped and the build stays green;
+- **coverage** with JaCoCo on unit and integration tests together. The report is written to
+  `target/site/jacoco/index.html` and the build fails below 80% line or 70% branch coverage.
 
 ---
 
