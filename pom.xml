@@ -38,7 +38,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <spring-boot.version>3.3.3</spring-boot.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
 
         <!-- Plugin versions (no parent pom manages them) -->
         <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>

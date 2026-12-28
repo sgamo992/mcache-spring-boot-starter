@@ -9,31 +9,14 @@ Drop it into any Spring Boot project to get a production-ready Redis cache layer
 
 | Consumer project | Works? | Notes |
 |---|---|---|
-| Spring Boot 3.3.x + Java 21 | Yes | Fully tested |
-| Spring Boot 3.0–3.2 + Java 21 | Yes | Should work — Boot 3.x autoconfiguration SPI is the same across all 3.x versions |
-| Spring Boot 3.x + Java < 21 | No | Bytecode compiled with `--release 21`; JVM will refuse to load the classes |
-| Spring Boot 2.x | No | Boot 2.x reads `spring.factories`; this library only registers via `AutoConfiguration.imports` (Boot 3.x mechanism) — autoconfiguration will not be picked up |
+| Spring Boot 4.2.x + Java 21 | Yes | Built and tested against this line |
+| Spring Boot 4.0–4.1 + Java 21 | Not tested | Same auto-configuration SPI; may work but is not verified |
+| Spring Boot 4.x + Java < 21 | No | Bytecode compiled with `--release 21`; JVM will refuse to load the classes |
+| Spring Boot 3.x or older | No | Built against Spring Boot 4 / Spring Framework 7 APIs |
 
 **Hard requirements:**
 - Java 21 or higher
-- Spring Boot 3.x (any patch version)
-
-> **Note:** the library's parent POM is `3.3.3` but that only affects how the library itself is built, not what consumer versions are compatible with it.
-
----
-
-## Features
-
-| Feature | Description |
-|---|---|
-| **Auto-configured Redis cache** | `RedisCacheManager` configured from properties, active when `spring-data-redis` is on the classpath |
-| **In-memory fallback** | `ConcurrentMapCacheManager` used automatically when Redis is absent (tests, local dev) |
-| **Multi-tenant cache keys** | Pluggable `TenantKeyResolver` interface prefixes keys per tenant |
-| **Per-cache TTL** | Each named cache can have its own TTL independently of the global default |
-| **Resilient error handling** | `LoggingCacheErrorHandler` logs cache failures at WARN and never crashes the app |
-| **Zero configuration needed** | Sensible defaults work out of the box — configure only what you need |
-
----
+- Spring Boot 4.x
 
 ## Installation
 
