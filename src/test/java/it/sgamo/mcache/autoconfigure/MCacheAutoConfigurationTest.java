@@ -39,6 +39,32 @@ class MCacheAutoConfigurationTest {
             .withBean(RedisConnectionFactory.class, () -> mock(RedisConnectionFactory.class));
 
     // -------------------------------------------------------------------------
+    // mcache.enabled
+    // -------------------------------------------------------------------------
+
+    @Test
+    void enabledFalse_registersNoLibraryBean() {
+        contextRunner
+                .withPropertyValues("mcache.enabled=false")
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(ctx).doesNotHaveBean(CacheManager.class);
+                    assertThat(ctx).doesNotHaveBean(MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME);
+                    assertThat(ctx).doesNotHaveBean(TenantKeyResolver.class);
+                    assertThat(ctx).doesNotHaveBean(CacheErrorHandler.class);
+                    assertThat(ctx).doesNotHaveBean(CachingConfigurer.class);
+                    assertThat(ctx).doesNotHaveBean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME);
+                    assertThat(ctx).doesNotHaveBean(MCacheProperties.class);
+                    assertThat(ctx).doesNotHaveBean(CacheInterceptor.class);
+                });
+    }
+
+    @Test
+    void enabledTrue_isTheDefault() {
+        contextRunner.run(ctx -> assertThat(ctx.getBean(MCacheProperties.class).isEnabled()).isTrue());
+    }
+
+    // -------------------------------------------------------------------------
     // TenantKeyResolver
     // -------------------------------------------------------------------------
 

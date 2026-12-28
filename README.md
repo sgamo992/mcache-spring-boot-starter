@@ -102,6 +102,7 @@ spring.data.redis.password=your-secret   # optional
 
 | Property | Type | Default | Description |
 |---|---|---|---|
+| `mcache.enabled` | `boolean` | `true` | Turns the whole library on or off (caching, cache manager, key generator, error handler) |
 | `mcache.tenant-aware` | `boolean` | `false` | Prepend the tenant key from the `TenantKeyResolver` bean to cache keys; when `false` the resolver is never called |
 | `mcache.default-ttl-minutes` | `long` | `60` | Default TTL in minutes |
 | `mcache.caches[n].name` | `String` | — | Cache name (matches `@Cacheable(value = "...")`) |

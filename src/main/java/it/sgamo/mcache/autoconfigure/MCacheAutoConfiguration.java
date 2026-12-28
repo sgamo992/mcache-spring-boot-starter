@@ -6,6 +6,7 @@ import it.sgamo.mcache.keygen.TenantAwareKeyGenerator;
 import it.sgamo.mcache.keygen.TenantKeyResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.CacheManager;
@@ -39,6 +40,8 @@ import org.springframework.context.annotation.Bean;
  * <p>The {@link CacheManager} itself is registered by {@link MCacheRedisAutoConfiguration}
  * (Redis) or, when that does not apply, by {@link MCacheInMemoryAutoConfiguration}.
  *
+ * <p>Every auto-configuration of the library is skipped when {@code mcache.enabled=false}.
+ *
  * <h2>Minimal consumer setup</h2>
  * <pre>{@code
  * // Nothing needed — just add the dependency to pom.xml
@@ -51,6 +54,7 @@ import org.springframework.context.annotation.Bean;
  * @see LoggingCacheErrorHandler
  */
 @AutoConfiguration
+@ConditionalOnBooleanProperty(name = "mcache.enabled", matchIfMissing = true)
 @EnableCaching
 @EnableConfigurationProperties(MCacheProperties.class)
 @Slf4j

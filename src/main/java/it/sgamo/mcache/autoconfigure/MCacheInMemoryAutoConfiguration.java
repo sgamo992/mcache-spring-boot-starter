@@ -2,6 +2,7 @@ package it.sgamo.mcache.autoconfigure;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.CacheManager;
@@ -23,6 +24,7 @@ import org.springframework.context.annotation.Bean;
 @AutoConfiguration(
         after = MCacheRedisAutoConfiguration.class,
         afterName = "org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration")
+@ConditionalOnBooleanProperty(name = "mcache.enabled", matchIfMissing = true)
 @EnableConfigurationProperties(MCacheProperties.class)
 @Slf4j
 public class MCacheInMemoryAutoConfiguration {

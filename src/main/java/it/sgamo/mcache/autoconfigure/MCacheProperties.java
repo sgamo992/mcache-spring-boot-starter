@@ -41,6 +41,14 @@ import java.util.List;
 public class MCacheProperties {
 
     /**
+     * Whether the library is active. When {@code false} none of its auto-configurations apply:
+     * no caching is enabled and no cache manager, key generator or error handler is registered.
+     *
+     * <p>Default: {@code true}
+     */
+    private boolean enabled = true;
+
+    /**
      * Whether to prepend the tenant key (resolved by {@link it.sgamo.mcache.keygen.TenantKeyResolver})
      * to every cache key. When {@code false} the resolver is never called.
      *
