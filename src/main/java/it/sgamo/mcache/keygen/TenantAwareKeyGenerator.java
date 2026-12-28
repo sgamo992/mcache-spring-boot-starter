@@ -5,6 +5,8 @@ import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.util.StringUtils;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 /**
  * A Spring {@link KeyGenerator} that produces multi-tenant cache keys by combining
@@ -27,6 +29,22 @@ import java.lang.reflect.Method;
  * Example:  findProducts/books
  * }</pre>
  *
+ * <h2>Parameter rendering</h2>
+ * <ul>
+ *   <li>{@code null} is written as {@value #NULL_MARKER}</li>
+ *   <li>arrays, primitive and nested ones included, are written by content
+ *       ({@code [a, b]}), so equal arrays produce equal keys</li>
+ *   <li>every other value uses {@code toString()}: parameter types must implement it
+ *       consistently with {@code equals}</li>
+ * </ul>
+ *
+ * <h2>Limitations</h2>
+ * <p>Separators are not escaped: {@code ("a/b")} and {@code ("a", "b")} produce the same key, and
+ * so do tenant {@code A} with method {@code B_x} and tenant {@code A_B} with method {@code x}.
+ * The key contains the method name but not its class or parameter types, so overloads and
+ * same-named methods of different classes sharing a cache can collide. Use an explicit
+ * {@code key = "..."} SpEL expression or separate caches for those cases.
+ *
  * <h2>Usage</h2>
  * <p>Reference the bean name {@code "cacheKeyGenerator"} in {@code @Cacheable}:
  * <pre>{@code
@@ -42,6 +60,11 @@ import java.lang.reflect.Method;
  */
 @RequiredArgsConstructor
 public class TenantAwareKeyGenerator implements KeyGenerator {
+
+    /**
+     * Text used in place of a {@code null} parameter.
+     */
+    public static final String NULL_MARKER = "<null>";
 
     /**
      * The {@link TenantKeyResolver} used to obtain the current tenant prefix.
@@ -72,10 +95,11 @@ public class TenantAwareKeyGenerator implements KeyGenerator {
     @Override
     public Object generate(Object target, Method method, Object... params) {
         // Build the method+params portion of the key: "methodName" or "methodName/param1/param2/..."
-        String paramsStr = StringUtils.arrayToDelimitedString(params, "/");
-        String baseKey = StringUtils.hasText(paramsStr)
-                ? method.getName() + "/" + paramsStr
-                : method.getName();
+        var baseKey = params.length == 0
+                ? method.getName()
+                : method.getName() + "/" + Arrays.stream(params)
+                        .map(TenantAwareKeyGenerator::render)
+                        .collect(Collectors.joining("/"));
 
         if (!tenantAware) {
             return baseKey;
@@ -90,5 +114,20 @@ public class TenantAwareKeyGenerator implements KeyGenerator {
         }
 
         return baseKey;
+    }
+
+    /**
+     * Renders one parameter as a key segment.
+     */
+    private static String render(Object param) {
+        if (param == null) {
+            return NULL_MARKER;
+        }
+        if (param.getClass().isArray()) {
+            // deepToString handles primitive and nested arrays; strip the brackets of the wrapper array
+            var wrapped = Arrays.deepToString(new Object[]{param});
+            return wrapped.substring(1, wrapped.length() - 1);
+        }
+        return String.valueOf(param);
     }
 }

@@ -203,6 +203,29 @@ public void evictProducts(String category, BigDecimal minPrice, BigDecimal maxPr
 →  TENANT_A_findProducts/books/10/50
 ```
 
+How parameters are written:
+
+- `null` becomes `<null>`: `findProducts/<null>/10`
+- arrays (primitive and nested ones included) are written by content, so equal arrays give equal
+  keys: `findByIds/[1, 2, 3]`
+- any other value uses its `toString()`
+
+### Key format limitations
+
+The generator favours readable keys over strict uniqueness. Be aware of these cases:
+
+- **Separators are not escaped.** `find("a/b")` and `find("a", "b")` both produce `find/a/b`;
+  tenant `A` with method `B_x` and tenant `A_B` with method `x` both produce `A_B_x`. This matters
+  only when values contain `/` or `_` and the methods share a cache.
+- **Only the method name is used.** Overloaded methods, or methods with the same name in different
+  classes, collide when they share a cache.
+- **Parameters need a meaningful `toString()`.** A type that does not override it renders as
+  `ClassName@hash`, which differs on every call: the cache never hits and Redis keeps growing.
+- `<null>` and the string `"<null>"` produce the same segment.
+
+For these cases use an explicit SpEL key (`@Cacheable(value = "products", key = "#category + ':' + #page")`)
+or a dedicated cache.
+
 ---
 
 ## Multi-tenant cache keys (TenantKeyResolver)

@@ -102,6 +102,51 @@ class TenantAwareKeyGeneratorTest {
     // -------------------------------------------------------------------------
 
     @Test
+    void generate_equalArrays_produceTheSameKey() {
+        var generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), false);
+
+        var first = generator.generate(this, DUMMY_METHOD, (Object) new String[]{"a", "b"});
+        var second = generator.generate(this, DUMMY_METHOD, (Object) new String[]{"a", "b"});
+
+        assertThat(first).isEqualTo(second).isEqualTo("dummyMethod/[a, b]");
+    }
+
+    @Test
+    void generate_primitiveAndNestedArrays_areRenderedByContent() {
+        var generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), false);
+
+        var key = generator.generate(this, DUMMY_METHOD, new int[]{1, 2}, new Object[]{"x", new long[]{3L}});
+
+        assertThat(key).isEqualTo("dummyMethod/[1, 2]/[x, [3]]");
+    }
+
+    @Test
+    void generate_nullParameter_usesTheNullMarker() {
+        var generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), false);
+
+        var key = generator.generate(this, DUMMY_METHOD, null, "b");
+
+        assertThat(key).isEqualTo("dummyMethod/" + TenantAwareKeyGenerator.NULL_MARKER + "/b");
+        assertThat(key).isNotEqualTo(generator.generate(this, DUMMY_METHOD, "null", "b"));
+    }
+
+    @Test
+    void generate_singleEmptyParameter_differsFromNoParameters() {
+        var generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), false);
+
+        assertThat(generator.generate(this, DUMMY_METHOD, "")).isEqualTo("dummyMethod/");
+        assertThat(generator.generate(this, DUMMY_METHOD)).isEqualTo("dummyMethod");
+    }
+
+    @Test
+    void generate_separatorInsideAValue_collidesAsDocumented() {
+        var generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), false);
+
+        assertThat(generator.generate(this, DUMMY_METHOD, "a/b"))
+                .isEqualTo(generator.generate(this, DUMMY_METHOD, "a", "b"));
+    }
+
+    @Test
     void generate_withNoParams_returnsMethodNameOnly() {
         TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), true);
 
