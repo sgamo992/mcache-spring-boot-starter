@@ -1,26 +1,25 @@
 package it.sgamo.mcache.autoconfigure;
 
 import lombok.Data;
+import org.springframework.boot.convert.DurationUnit;
+
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 
 /**
- * TTL specification for a single named cache.
+ * Settings of a single named cache, bound from {@code mcache.caches.<name>.*}.
  *
  * <pre>{@code
- * mcache.caches[0].name=authCache
- * mcache.caches[0].ttl-minutes=1
+ * mcache.caches.auth.ttl=1m
  * }</pre>
  */
 @Data
 public class MCacheSpec {
 
     /**
-     * The cache name as used in {@code @Cacheable(value = "...")}.
+     * TTL of this cache. A plain number is read as minutes; {@code 0} means "never expire" on
+     * Redis. When not set, {@code mcache.default-ttl} is used.
      */
-    private String name;
-
-    /**
-     * TTL for this specific cache in minutes.
-     * When {@code null}, the parent {@link MCacheProperties#defaultTtlMinutes} is used.
-     */
-    private Long ttlMinutes;
+    @DurationUnit(ChronoUnit.MINUTES)
+    private Duration ttl;
 }

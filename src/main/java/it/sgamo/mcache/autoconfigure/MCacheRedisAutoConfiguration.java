@@ -21,9 +21,8 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 import tools.jackson.databind.JacksonModule;
 
-import java.time.Duration;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Auto-configuration that sets up a Redis-backed {@link CacheManager} using
@@ -47,7 +46,8 @@ import java.util.Map;
  *       {@link RedisConnectionFactory} (auto-configured by Spring Boot from
  *       {@code spring.data.redis.*} properties)</li>
  *   <li>Per-cache TTLs from {@code mcache.caches} ({@link MCacheProperties})</li>
- *   <li>A default TTL from {@code mcache.default-ttl-minutes} ({@link MCacheProperties})</li>
+ *   <li>A default TTL from {@code mcache.default-ttl} ({@link MCacheProperties}); {@code 0}
+ *       means entries never expire</li>
  *   <li>JSON value serialization built by {@link MCacheRedisSerializerFactory}: types are
  *       preserved and deserialization is limited to {@code mcache.redis.allowed-packages}.
  *       Replace it by declaring a {@code RedisSerializer<Object>} bean named
@@ -119,7 +119,7 @@ public class MCacheRedisAutoConfiguration {
      * <p>The method:
      * <ol>
      *   <li>Builds a <em>default</em> {@link RedisCacheConfiguration} using
-     *       {@code mcache.default-ttl-minutes} ({@link MCacheProperties}), JSON value serializer
+     *       {@code mcache.default-ttl} ({@link MCacheProperties}), JSON value serializer
      *       and String key serializer</li>
      *   <li>Iterates over {@code mcache.caches} ({@link MCacheProperties}) to build per-cache
      *       TTL overrides</li>
@@ -140,8 +140,7 @@ public class MCacheRedisAutoConfiguration {
                                           @Qualifier(VALUE_SERIALIZER_BEAN_NAME) RedisSerializer<Object> valueSerializer,
                                           ListableBeanFactory beanFactory) {
 
-        log.info("Configuring RedisCacheManager (default TTL: {} min)",
-                cacheProperties.getDefaultTtlMinutes());
+        log.info("Configuring RedisCacheManager (default TTL: {})", cacheProperties.getDefaultTtl());
 
         // --- Default cache configuration applied to all caches unless overridden ---
         RedisCacheConfiguration defaultConfig = RedisCacheConfiguration.defaultCacheConfig()
@@ -158,22 +157,12 @@ public class MCacheRedisAutoConfiguration {
                 .serializeValuesWith(
                         RedisSerializationContext.SerializationPair.fromSerializer(valueSerializer))
                 // Apply the global default TTL
-                .entryTtl(Duration.ofMinutes(cacheProperties.getDefaultTtlMinutes()));
+                .entryTtl(cacheProperties.getDefaultTtl());
 
-        // --- Per-cache TTL overrides ---
-        // Each entry in mcache.caches[] can override the TTL for a specific cache name.
-        Map<String, RedisCacheConfiguration> cacheConfigs = new HashMap<>();
-
-        for (MCacheSpec spec : cacheProperties.getCaches()) {
-            // Fall back to defaultTtlMinutes when ttlMinutes is not set on the spec
-            long ttl = (spec.getTtlMinutes() != null)
-                    ? spec.getTtlMinutes()
-                    : cacheProperties.getDefaultTtlMinutes();
-
-            log.debug("Registering cache '{}' with TTL {} min", spec.getName(), ttl);
-
-            cacheConfigs.put(spec.getName(), defaultConfig.entryTtl(Duration.ofMinutes(ttl)));
-        }
+        // --- Per-cache TTL overrides (mcache.caches.<name>.ttl) ---
+        var cacheConfigs = cacheProperties.getCaches().keySet().stream()
+                .collect(Collectors.toMap(Function.identity(), name -> defaultConfig.entryTtl(cacheProperties.ttlFor(name))));
+        cacheConfigs.keySet().forEach(name -> log.debug("Registering cache '{}' with TTL {}", name, cacheProperties.ttlFor(name)));
 
         // --- Assemble the RedisCacheManager ---
         var builder = RedisCacheManager.builder(connectionFactory)

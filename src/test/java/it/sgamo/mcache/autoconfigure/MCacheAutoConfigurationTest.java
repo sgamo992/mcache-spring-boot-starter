@@ -21,6 +21,8 @@ import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.RedisSerializer;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -253,23 +255,43 @@ class MCacheAutoConfigurationTest {
     }
 
     @Test
-    void defaultTtlMinutes_isAppliedFromProperties() {
+    void defaultTtl_defaultsToOneHour() {
+        contextRunner.run(ctx -> assertThat(ctx.getBean(MCacheProperties.class).getDefaultTtl()).isEqualTo(Duration.ofHours(1)));
+    }
+
+    @Test
+    void durations_acceptUnitsAndReadPlainNumbersAsMinutes() {
         contextRunner
-                .withPropertyValues("mcache.default-ttl-minutes=15")
+                .withPropertyValues("mcache.default-ttl=2h", "mcache.caches.products.ttl=15")
                 .run(ctx -> {
-                    // No exception means the property was bound and the CacheManager built successfully
-                    assertThat(ctx).hasSingleBean(CacheManager.class);
+                    var props = ctx.getBean(MCacheProperties.class);
+                    assertThat(props.getDefaultTtl()).isEqualTo(Duration.ofHours(2));
+                    assertThat(props.ttlFor("products")).isEqualTo(Duration.ofMinutes(15));
+                    assertThat(props.ttlFor("other")).isEqualTo(Duration.ofHours(2));
                 });
     }
 
     @Test
-    void namedCacheSpec_doesNotPreventContextStartup() {
+    void negativeDefaultTtl_failsStartupNamingTheProperty() {
         contextRunner
-                .withPropertyValues(
-                        "mcache.default-ttl-minutes=10",
-                        "mcache.caches[0].name=products",
-                        "mcache.caches[0].ttl-minutes=5")
-                .run(ctx ->
-                        assertThat(ctx).hasSingleBean(CacheManager.class));
+                .withPropertyValues("mcache.default-ttl=-5m")
+                .run(ctx -> assertThat(ctx).getFailure().rootCause()
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("mcache.default-ttl must not be negative"));
+    }
+
+    @Test
+    void negativeCacheTtl_failsStartupNamingTheProperty() {
+        contextRunner
+                .withPropertyValues("mcache.caches.products.ttl=-1s")
+                .run(ctx -> assertThat(ctx).getFailure().rootCause()
+                        .hasMessageContaining("mcache.caches.products.ttl must not be negative"));
+    }
+
+    @Test
+    void zeroTtl_isAccepted() {
+        contextRunner
+                .withPropertyValues("mcache.default-ttl=0")
+                .run(ctx -> assertThat(ctx.getBean(MCacheProperties.class).getDefaultTtl()).isZero());
     }
 }

@@ -55,9 +55,7 @@ public class MCacheInMemoryAutoConfiguration {
         manager.setAllowNullValues(false);
 
         // getCache() on a dynamic manager creates the cache, so the configured ones exist at startup
-        cacheProperties.getCaches().stream()
-                .map(MCacheSpec::getName)
-                .forEach(manager::getCache);
+        cacheProperties.getCaches().keySet().forEach(manager::getCache);
 
         return manager;
     }

@@ -38,7 +38,7 @@ class MCacheInMemoryFallbackTest {
     @Test
     void fallback_preCreatesConfiguredCaches() {
         contextRunner
-                .withPropertyValues("mcache.caches[0].name=products", "mcache.caches[1].name=categories")
+                .withPropertyValues("mcache.caches.products.ttl=5m", "mcache.caches.categories.ttl=1h")
                 .run(ctx -> assertThat(ctx.getBean(CacheManager.class).getCacheNames())
                         .contains("products", "categories"));
     }

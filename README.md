@@ -62,8 +62,8 @@ All properties live under the `mcache` prefix.
 ```properties
 # application.properties
 
-# Default TTL for all caches (minutes). Default: 60
-mcache.default-ttl-minutes=60
+# Default TTL for all caches. Default: 1h
+mcache.default-ttl=1h
 ```
 
 ### Full example
@@ -74,17 +74,33 @@ mcache.default-ttl-minutes=60
 # Enable tenant-prefixed keys (see TenantKeyResolver section below). Default: false
 mcache.tenant-aware=true
 
-# Default TTL for caches not listed below (minutes)
-mcache.default-ttl-minutes=10080
+# Default TTL for caches not listed below
+mcache.default-ttl=7d
 
-# Named cache: inherits serializer and key prefix, overrides TTL only
-mcache.caches[0].name=defaultCache
-mcache.caches[0].ttl-minutes=10080
+# Per-cache TTL: the key after "caches." is the cache name used in @Cacheable.
+# The cache inherits serializer and key prefix, and overrides the TTL only.
+mcache.caches.products.ttl=30m
 
 # Auth cache expires much faster
-mcache.caches[1].name=authCache
-mcache.caches[1].ttl-minutes=1
+mcache.caches.auth.ttl=1m
 ```
+
+The same in YAML:
+
+```yaml
+mcache:
+  tenant-aware: true
+  default-ttl: 7d
+  caches:
+    products:
+      ttl: 30m
+    auth:
+      ttl: 1m
+```
+
+**Durations** use Spring Boot's format (`30s`, `15m`, `2h`, `7d`); a plain number is read as
+minutes. On Redis a TTL of `0` means *entries never expire*. Negative values stop the application
+at startup with an error that names the property.
 
 ### Redis connection
 
@@ -104,9 +120,8 @@ spring.data.redis.password=your-secret   # optional
 |---|---|---|---|
 | `mcache.enabled` | `boolean` | `true` | Turns the whole library on or off (caching, cache manager, key generator, error handler) |
 | `mcache.tenant-aware` | `boolean` | `false` | Prepend the tenant key from the `TenantKeyResolver` bean to cache keys; when `false` the resolver is never called |
-| `mcache.default-ttl-minutes` | `long` | `60` | Default TTL in minutes |
-| `mcache.caches[n].name` | `String` | — | Cache name (matches `@Cacheable(value = "...")`) |
-| `mcache.caches[n].ttl-minutes` | `Long` | `null` (uses default) | TTL override for this cache |
+| `mcache.default-ttl` | `Duration` | `1h` | Default TTL; plain numbers are minutes, `0` = never expire |
+| `mcache.caches.<name>.ttl` | `Duration` | — (uses `default-ttl`) | TTL of the cache named `<name>` (as in `@Cacheable("<name>")`) |
 | `mcache.redis.transaction-aware` | `boolean` | `false` | Defer cache puts/evictions made inside a transaction until it commits (see below) |
 | `mcache.redis.allowed-packages` | `List<String>` | empty (any class) | Packages whose classes may be deserialized from Redis, besides `java.lang`, `java.util`, `java.time`, `java.math` |
 
@@ -317,7 +332,7 @@ used instead. The fallback is ideal for:
 Any cache name used in an annotation is created on first use; the caches listed in
 `mcache.caches` are created at startup.
 
-> **Note:** The in-memory cache **ignores all TTL settings** (`mcache.default-ttl-minutes`
+> **Note:** The in-memory cache **ignores all TTL settings** (`mcache.default-ttl`
 > and the per-cache TTLs) and has no size limit. It is not suitable
 > for production use with high-memory workloads. Add `spring-boot-starter-data-redis`
 > and configure `spring.data.redis.*` for production.
@@ -452,13 +467,10 @@ public class ProductService {
 ```properties
 # application.properties
 mcache.tenant-aware=true
-mcache.default-ttl-minutes=60
+mcache.default-ttl=1h
 
-mcache.caches[0].name=productCache
-mcache.caches[0].ttl-minutes=30
-
-mcache.caches[1].name=categoryCache
-mcache.caches[1].ttl-minutes=1440
+mcache.caches.productCache.ttl=30m
+mcache.caches.categoryCache.ttl=1d
 ```
 
 ---
@@ -487,7 +499,7 @@ src/main/java/it/sgamo/mcache/
 │   ├── MCacheInMemoryAutoConfiguration.java      In-memory CacheManager when no other one exists
 │   ├── MCacheProperties.java                     @ConfigurationProperties("mcache")
 │   ├── MCacheRedisProperties.java                Redis settings (mcache.redis.*)
-│   ├── MCacheSpec.java                           Per-cache TTL override (mcache.caches[n])
+│   ├── MCacheSpec.java                           Per-cache settings (mcache.caches.<name>.*)
 │   ├── MCacheRedisAutoConfiguration.java         RedisCacheManager (needs a RedisConnectionFactory bean)
 │   └── MCacheRedisBuilderCustomizers.java        Applies RedisCacheManagerBuilderCustomizer beans
 ├── keygen/

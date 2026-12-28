@@ -61,7 +61,7 @@ class MCacheRedisAutoConfigurationTest {
     void withSpringBootCacheAutoConfiguration_libraryRedisCacheManagerWins() {
         withConnectionFactory
                 .withConfiguration(AutoConfigurations.of(CacheAutoConfiguration.class))
-                .withPropertyValues("mcache.default-ttl-minutes=7")
+                .withPropertyValues("mcache.default-ttl=7m")
                 .run(ctx -> {
                     assertThat(ctx).hasSingleBean(CacheManager.class);
                     var manager = ctx.getBean(RedisCacheManager.class);
@@ -72,19 +72,24 @@ class MCacheRedisAutoConfigurationTest {
     @Test
     void defaultTtl_isAppliedToUndeclaredCaches() {
         withConnectionFactory
-                .withPropertyValues("mcache.default-ttl-minutes=15")
+                .withPropertyValues("mcache.default-ttl=2h")
                 .run(ctx -> assertThat(ttlOf(ctx.getBean(RedisCacheManager.class), "undeclared"))
-                        .isEqualTo(Duration.ofMinutes(15)));
+                        .isEqualTo(Duration.ofHours(2)));
+    }
+
+    @Test
+    void zeroTtl_meansEntriesNeverExpire() {
+        withConnectionFactory
+                .withPropertyValues("mcache.default-ttl=0")
+                .run(ctx -> assertThat(ttlOf(ctx.getBean(RedisCacheManager.class), "undeclared")).isZero());
     }
 
     @Test
     void perCacheTtl_overridesTheDefault() {
         withConnectionFactory
                 .withPropertyValues(
-                        "mcache.default-ttl-minutes=10",
-                        "mcache.caches[0].name=products",
-                        "mcache.caches[0].ttl-minutes=5",
-                        "mcache.caches[1].name=categories")
+                        "mcache.default-ttl=10m",
+                        "mcache.caches.products.ttl=5m")
                 .run(ctx -> {
                     var manager = ctx.getBean(RedisCacheManager.class);
                     assertThat(ttlOf(manager, "products")).isEqualTo(Duration.ofMinutes(5));
