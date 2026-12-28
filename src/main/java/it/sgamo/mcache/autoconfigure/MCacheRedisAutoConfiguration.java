@@ -5,6 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -27,14 +29,16 @@ import java.util.Map;
  * the cache properties.
  *
  * <h2>Activation conditions</h2>
- * <p>This configuration class is only loaded when <em>both</em> of the following
- * are true at runtime:
+ * <p>This configuration applies only when all of the following are true:
  * <ol>
- *   <li>{@code spring-data-redis} is present on the classpath
- *       ({@code @ConditionalOnClass(RedisConnectionFactory.class)})</li>
- *   <li>No other {@link CacheManager} bean has already been defined
- *       ({@code @ConditionalOnMissingBean(CacheManager.class)})</li>
+ *   <li>{@code spring-data-redis} and Jackson 3 are on the classpath</li>
+ *   <li>a {@link RedisConnectionFactory} bean exists (normally created by Spring Boot's
+ *       Redis auto-configuration, which runs first)</li>
+ *   <li>no other {@link CacheManager} bean has already been defined</li>
  * </ol>
+ * <p>It runs before Spring Boot's own cache auto-configuration, so the library's
+ * {@link RedisCacheManager} takes precedence over Boot's default one. When it does not apply,
+ * {@link MCacheInMemoryAutoConfiguration} provides an in-memory fallback.
  *
  * <h2>What it configures</h2>
  * <ul>
@@ -48,6 +52,8 @@ import java.util.Map;
  *       Replace it by declaring a {@code RedisSerializer<Object>} bean named
  *       {@value #VALUE_SERIALIZER_BEAN_NAME}</li>
  *   <li>String key serialization via {@link StringRedisSerializer}</li>
+ *   <li>Every {@code RedisCacheManagerBuilderCustomizer} bean of the application, applied last,
+ *       when {@code spring-boot-cache} is on the classpath</li>
  * </ul>
  *
  * <h2>Redis connection properties</h2>
@@ -64,8 +70,14 @@ import java.util.Map;
  * @see MCacheProperties
  * @see MCacheAutoConfiguration
  */
-@AutoConfiguration
-@ConditionalOnClass(RedisConnectionFactory.class)
+@AutoConfiguration(
+        afterName = "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration",
+        beforeName = "org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration")
+@ConditionalOnClass(name = {
+        "org.springframework.data.redis.connection.RedisConnectionFactory",
+        "org.springframework.data.redis.cache.RedisCacheManager",
+        "tools.jackson.databind.ObjectMapper"})
+@ConditionalOnBean(RedisConnectionFactory.class)
 @EnableConfigurationProperties(MCacheProperties.class)
 @Slf4j
 public class MCacheRedisAutoConfiguration {
@@ -108,19 +120,22 @@ public class MCacheRedisAutoConfiguration {
      *       and String key serializer</li>
      *   <li>Iterates over {@code mcache.caches} ({@link MCacheProperties}) to build per-cache
      *       TTL overrides</li>
+     *   <li>Applies the application's {@code RedisCacheManagerBuilderCustomizer} beans</li>
      *   <li>Assembles the final {@link RedisCacheManager} via its builder</li>
      * </ol>
      *
      * @param connectionFactory the Redis connection factory provided by Spring Boot
      * @param cacheProperties   the cache configuration properties
      * @param valueSerializer   the serializer for cache values
+     * @param beanFactory       the bean factory, used to look up builder customizers
      * @return a fully configured {@link RedisCacheManager}
      */
     @Bean
     @ConditionalOnMissingBean(CacheManager.class)
     public CacheManager redisCacheManager(RedisConnectionFactory connectionFactory,
                                           MCacheProperties cacheProperties,
-                                          @Qualifier(VALUE_SERIALIZER_BEAN_NAME) RedisSerializer<Object> valueSerializer) {
+                                          @Qualifier(VALUE_SERIALIZER_BEAN_NAME) RedisSerializer<Object> valueSerializer,
+                                          ListableBeanFactory beanFactory) {
 
         log.info("Configuring RedisCacheManager (default TTL: {} min)",
                 cacheProperties.getDefaultTtlMinutes());
@@ -158,11 +173,16 @@ public class MCacheRedisAutoConfiguration {
         }
 
         // --- Assemble the RedisCacheManager ---
-        return RedisCacheManager.builder(connectionFactory)
+        var builder = RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaultConfig)
                 .withInitialCacheConfigurations(cacheConfigs)
-                // Allow Spring to create caches on-the-fly for names not listed above
-                .transactionAware()
-                .build();
+                // Defer cache puts and evictions until the surrounding transaction commits
+                .transactionAware();
+
+        // Application customizers run last, so they can override any of the settings above
+        if (MCacheRedisBuilderCustomizers.isAvailable(getClass().getClassLoader())) {
+            MCacheRedisBuilderCustomizers.apply(beanFactory, builder);
+        }
+        return builder.build();
     }
 }

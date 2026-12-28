@@ -1,3 +1,4 @@
 it.sgamo.mcache.autoconfigure.MCacheErrorHandlerAutoConfiguration
 it.sgamo.mcache.autoconfigure.MCacheAutoConfiguration
 it.sgamo.mcache.autoconfigure.MCacheRedisAutoConfiguration
+it.sgamo.mcache.autoconfigure.MCacheInMemoryAutoConfiguration

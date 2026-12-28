@@ -7,12 +7,10 @@ import it.sgamo.mcache.keygen.TenantKeyResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
-import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.context.annotation.Bean;
@@ -35,16 +33,10 @@ import org.springframework.context.annotation.Bean;
  *       is present in the application context</li>
  *   <li>Installs {@link LoggingCacheErrorHandler} as the active error handler via
  *       {@link CachingConfigurer}</li>
- *   <li>Registers a {@link ConcurrentMapCacheManager} fallback when
- *       {@code spring-data-redis} is NOT on the classpath (useful for tests and
- *       local development without Redis)</li>
  * </ol>
  *
- * <h2>Ordering with {@link MCacheRedisAutoConfiguration}</h2>
- * <p>When Redis IS on the classpath, {@link MCacheRedisAutoConfiguration} registers
- * the {@link CacheManager} bean first. The in-memory fallback in this class is
- * guarded by {@code @ConditionalOnMissingBean(CacheManager.class)} and
- * {@code @ConditionalOnMissingClass} so only one cache manager is ever registered.
+ * <p>The {@link CacheManager} itself is registered by {@link MCacheRedisAutoConfiguration}
+ * (Redis) or, when that does not apply, by {@link MCacheInMemoryAutoConfiguration}.
  *
  * <h2>Minimal consumer setup</h2>
  * <pre>{@code
@@ -147,58 +139,5 @@ public class MCacheAutoConfiguration implements CachingConfigurer {
     @Override
     public CacheErrorHandler errorHandler() {
         return cacheErrorHandler;
-    }
-
-    // -------------------------------------------------------------------------
-    // Fallback CacheManager (in-memory, no Redis)
-    // -------------------------------------------------------------------------
-
-    /**
-     * Registers an in-memory {@link ConcurrentMapCacheManager} when Redis is NOT
-     * on the classpath.
-     *
-     * <p>This fallback is active only when:
-     * <ul>
-     *   <li>The class {@code org.springframework.data.redis.cache.RedisCacheManager}
-     *       is absent (i.e. {@code spring-data-redis} is not a dependency)</li>
-     *   <li>No other {@link CacheManager} bean is already registered</li>
-     * </ul>
-     *
-     * <p>Typical use-cases for the fallback:
-     * <ul>
-     *   <li>Unit and integration tests (no Redis server available)</li>
-     *   <li>Local development without Docker</li>
-     *   <li>Microservices that do not need distributed caching</li>
-     * </ul>
-     *
-     * <p>The manager stays in <em>dynamic</em> mode: any cache name used by an
-     * annotation is created on first use. Caches listed in {@code mcache.caches}
-     * are created eagerly at startup so they are visible immediately.
-     *
-     * <p><strong>Note:</strong> the in-memory cache ignores every TTL setting and
-     * has no eviction. It is not suitable for production use with high-memory workloads.
-     *
-     * @param cacheProperties the cache properties (used to pre-create the configured caches)
-     * @return a dynamic {@link ConcurrentMapCacheManager}
-     */
-    @Bean
-    @ConditionalOnMissingBean(CacheManager.class)
-    @ConditionalOnMissingClass("org.springframework.data.redis.cache.RedisCacheManager")
-    public CacheManager concurrentMapCacheManager(MCacheProperties cacheProperties) {
-        log.info("Redis not on classpath — using ConcurrentMapCacheManager (in-memory fallback)");
-
-        // The no-arg constructor keeps the manager dynamic. Passing cache names (even an
-        // empty array) would switch it to static mode, where unknown names return null.
-        var manager = new ConcurrentMapCacheManager();
-
-        // Null values are not stored, consistently with the Redis cache manager
-        manager.setAllowNullValues(false);
-
-        // getCache() on a dynamic manager creates the cache, so the configured ones exist at startup
-        cacheProperties.getCaches().stream()
-                .map(MCacheSpec::getName)
-                .forEach(manager::getCache);
-
-        return manager;
     }
 }

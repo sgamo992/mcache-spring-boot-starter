@@ -101,6 +101,15 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Spring Boot cache module: only needed to apply the application's
+             RedisCacheManagerBuilderCustomizer beans and to order this library before
+             Spring Boot's own cache auto-configuration -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-cache</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- Jackson 3: JSON value serialization for Redis (java.time and Optional support are built in) -->
         <dependency>
             <groupId>tools.jackson.core</groupId>

@@ -33,7 +33,8 @@ class MCacheAutoConfigurationTest {
             .withConfiguration(AutoConfigurations.of(
                     MCacheErrorHandlerAutoConfiguration.class,
                     MCacheAutoConfiguration.class,
-                    MCacheRedisAutoConfiguration.class))
+                    MCacheRedisAutoConfiguration.class,
+                    MCacheInMemoryAutoConfiguration.class))
             .withBean(RedisConnectionFactory.class, () -> mock(RedisConnectionFactory.class));
 
     // -------------------------------------------------------------------------

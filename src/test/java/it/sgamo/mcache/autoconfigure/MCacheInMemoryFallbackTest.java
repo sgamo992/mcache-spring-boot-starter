@@ -21,7 +21,8 @@ class MCacheInMemoryFallbackTest {
             .withConfiguration(AutoConfigurations.of(
                     MCacheErrorHandlerAutoConfiguration.class,
                     MCacheAutoConfiguration.class,
-                    MCacheRedisAutoConfiguration.class))
+                    MCacheRedisAutoConfiguration.class,
+                    MCacheInMemoryAutoConfiguration.class))
             .withClassLoader(new FilteredClassLoader(RedisConnectionFactory.class, RedisCacheManager.class));
 
     @Test

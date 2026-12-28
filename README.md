@@ -279,9 +279,17 @@ public CacheErrorHandler myCacheErrorHandler() {
 
 ## Fallback: in-memory cache (no Redis)
 
-When `spring-data-redis` is **not** on the classpath, the starter automatically
-uses `ConcurrentMapCacheManager` (Spring's built-in in-memory cache). This is
-ideal for:
+When the Redis cache manager cannot be created, the starter uses `ConcurrentMapCacheManager`
+(Spring's built-in in-memory cache). This happens when:
+
+- `spring-data-redis` is not on the classpath;
+- it is on the classpath but there is no `RedisConnectionFactory` bean (for example the Spring Boot
+  Redis auto-configuration is excluded);
+- Jackson 3 is not on the classpath.
+
+If Spring Boot's own cache auto-configuration (`spring-boot-starter-cache`) is present, it runs
+before the fallback and its cache manager (for example one selected with `spring.cache.type`) is
+used instead. The fallback is ideal for:
 
 - Unit and integration tests
 - Local development without Docker/Redis
@@ -360,6 +368,13 @@ public CacheErrorHandler myCacheErrorHandler() {
     return new MyCacheErrorHandler();
 }
 
+// Tune the library's RedisCacheManager without replacing it
+// (requires spring-boot-cache, included in spring-boot-starter-cache)
+@Bean
+public RedisCacheManagerBuilderCustomizer statisticsCustomizer() {
+    return builder -> builder.enableStatistics();
+}
+
 // Override the Redis value serializer (the bean name matters)
 @Bean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME)
 public RedisSerializer<Object> mcacheRedisValueSerializer() {
@@ -432,12 +447,14 @@ cd submodule-test/
 ```
 src/main/java/it/sgamo/mcache/
 ├── autoconfigure/
-│   ├── MCacheAutoConfiguration.java              Main auto-config: EnableCaching, KeyGenerator, fallback CacheManager
+│   ├── MCacheAutoConfiguration.java              Main auto-config: EnableCaching, KeyGenerator, error handler wiring
 │   ├── MCacheErrorHandlerAutoConfiguration.java  Registers CacheErrorHandler (overridable)
+│   ├── MCacheInMemoryAutoConfiguration.java      In-memory CacheManager when no other one exists
 │   ├── MCacheProperties.java                     @ConfigurationProperties("mcache")
 │   ├── MCacheRedisProperties.java                Redis settings (mcache.redis.*)
 │   ├── MCacheSpec.java                           Per-cache TTL override (mcache.caches[n])
-│   └── MCacheRedisAutoConfiguration.java         RedisCacheManager (conditional on classpath)
+│   ├── MCacheRedisAutoConfiguration.java         RedisCacheManager (needs a RedisConnectionFactory bean)
+│   └── MCacheRedisBuilderCustomizers.java        Applies RedisCacheManagerBuilderCustomizer beans
 ├── keygen/
 │   ├── TenantKeyResolver.java                    Interface: implement to enable tenant-prefixed keys
 │   ├── TenantAwareKeyGenerator.java              KeyGenerator implementation
