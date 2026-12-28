@@ -41,8 +41,8 @@ import java.util.Map;
  *   <li>A {@link RedisCacheManager} wired to the application's
  *       {@link RedisConnectionFactory} (auto-configured by Spring Boot from
  *       {@code spring.data.redis.*} properties)</li>
- *   <li>Per-cache TTLs from {@link MCacheProperties#getCaches()}</li>
- *   <li>A default TTL from {@link MCacheProperties#getDefaultTtlMinutes()}</li>
+ *   <li>Per-cache TTLs from {@code mcache.caches} ({@link MCacheProperties})</li>
+ *   <li>A default TTL from {@code mcache.default-ttl-minutes} ({@link MCacheProperties})</li>
  *   <li>JSON value serialization via {@link GenericJackson2JsonRedisSerializer}
  *       (safe for polymorphic types)</li>
  *   <li>String key serialization via {@link StringRedisSerializer}</li>
@@ -74,9 +74,9 @@ public class MCacheRedisAutoConfiguration {
      * <p>The method:
      * <ol>
      *   <li>Builds a <em>default</em> {@link RedisCacheConfiguration} using
-     *       {@link MCacheProperties#getDefaultTtlMinutes()}, JSON value serializer
+     *       {@code mcache.default-ttl-minutes} ({@link MCacheProperties}), JSON value serializer
      *       and String key serializer</li>
-     *   <li>Iterates over {@link MCacheProperties#getCaches()} to build per-cache
+     *   <li>Iterates over {@code mcache.caches} ({@link MCacheProperties}) to build per-cache
      *       TTL overrides</li>
      *   <li>Assembles the final {@link RedisCacheManager} via its builder</li>
      * </ol>
