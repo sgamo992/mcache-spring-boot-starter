@@ -1,88 +1,148 @@
 # mcache-spring-boot-starter
 
-A reusable **Spring Boot auto-configuration starter** for cache management.  
-Drop it into any Spring Boot project to get a production-ready Redis cache layer with zero boilerplate.
+Spring Boot auto-configuration for a Redis cache layer with per-cache TTLs, readable and
+tenant-aware cache keys, type-safe JSON values and caching that never breaks your application
+when Redis is down.
+
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+![Java](https://img.shields.io/badge/Java-21%2B-orange.svg)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.x-brightgreen.svg)
 
 ---
 
-## Compatibility
+## Why
 
-| Consumer project | Works? | Notes |
-|---|---|---|
-| Spring Boot 4.2.x + Java 21 | Yes | Built and tested against this line |
-| Spring Boot 4.0–4.1 + Java 21 | Not tested | Same auto-configuration SPI; may work but is not verified |
-| Spring Boot 4.x + Java < 21 | No | Bytecode compiled with `--release 21`; JVM will refuse to load the classes |
-| Spring Boot 3.x or older | No | Built against Spring Boot 4 / Spring Framework 7 APIs |
+Spring's cache abstraction is easy to start with, but every project ends up writing the same glue:
 
-**Hard requirements:**
-- Java 21 or higher
-- Spring Boot 4.x
+- **TTL per cache** without a `RedisCacheConfiguration` bean for each one;
+- **values that come back with their own type**: with a plain JSON serializer a `Long` comes back
+  as an `Integer`, a `LocalDate` as a `String`, and records fail to deserialize;
+- **cache keys you can read** in a Redis GUI, optionally **isolated per tenant**;
+- **resilience**: an unreachable Redis should mean a cache miss, not an HTTP 500.
+
+This starter does all of that with one dependency and a few properties.
+
+## Features
+
+- `RedisCacheManager` auto-configured with a default TTL and per-cache TTLs (`mcache.caches.<name>.ttl`)
+- JSON values written with their Java type on a dedicated Jackson 3 mapper, with an allow list of
+  deserializable packages
+- `cacheKeyGenerator` bean producing keys like `products:findProducts/books`, with an optional
+  tenant prefix (`products:TENANT_A_findProducts/books`)
+- Single-colon key prefix (`cacheName:key`), so RedisInsight shows no empty folders
+- Cache errors logged as a single `WARN` line and swallowed: the method runs as if the cache missed
+- In-memory fallback when Redis is not available on the classpath or not configured
+- Optional transaction-aware cache writes
+- Every bean is overridable, and the whole library can be switched off with `mcache.enabled=false`
+
+## Requirements
+
+| | Version |
+|---|---|
+| Java | 21 or later |
+| Spring Boot | 4.x (built and tested with 4.2) |
+| Redis (optional) | any version supported by Spring Data Redis 4; tested with Redis 7 |
+
+Spring Boot 3.x is not supported: the library is built against Spring Boot 4 and Spring Framework 7.
 
 ## Installation
 
-Add the dependency to your project's `pom.xml`:
+The library is distributed as source code. Build it and install it in your local Maven repository:
+
+```bash
+git clone https://github.com/sgamo992/mcache-spring-boot-starter.git
+cd mcache-spring-boot-starter
+./mvnw install
+```
+
+On Windows use `mvnw.cmd install`. Then add the dependency to your project:
 
 ```xml
 <dependency>
     <groupId>it.sgamo</groupId>
     <artifactId>mcache-spring-boot-starter</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0</version>
 </dependency>
 ```
 
-If you want Redis caching (recommended for production), also add:
+The version is the one in the `pom.xml` of the code you built: check out a release tag
+(for example `git checkout v1.0.0`) to get a stable version.
+
+For Redis caching add Spring Data Redis. Values are stored as JSON with **Jackson 3**: web
+applications already have it, other applications need `jackson-databind` too. Versions come from
+the Spring Boot BOM:
 
 ```xml
 <dependency>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-data-redis</artifactId>
 </dependency>
-```
-
-Cache values are stored in Redis as JSON with **Jackson 3**. Web applications already have it;
-otherwise add it too (the version comes from the Spring Boot BOM):
-
-```xml
 <dependency>
     <groupId>tools.jackson.core</groupId>
     <artifactId>jackson-databind</artifactId>
 </dependency>
 ```
 
-That's it. The starter registers itself automatically via Spring Boot's auto-configuration mechanism — no `@Import` or `@EnableXxx` needed.
+Without them the starter uses an [in-memory cache](#in-memory-fallback).
+
+## Quick start
+
+The starter registers itself through Spring Boot auto-configuration and enables caching: no
+`@EnableCaching` or `@Import` is needed.
+
+```properties
+# application.properties
+spring.data.redis.host=localhost
+spring.data.redis.port=6379
+
+mcache.default-ttl=1h
+mcache.caches.products.ttl=10m
+```
+
+```java
+@Service
+public class ProductService {
+
+    @Cacheable(value = "products", keyGenerator = "cacheKeyGenerator")
+    public List<String> findProducts(String category) {
+        // Runs only on a cache miss; the result is stored as products:findProducts/books
+        return loadFromDatabase(category);
+    }
+
+    @CacheEvict(value = "products", keyGenerator = "cacheKeyGenerator")
+    public void evictProducts(String category) {
+        // Removes products:findProducts/books when called with "books"
+    }
+}
+```
+
+`findProducts("books")` runs once; the next calls within 10 minutes are answered by Redis.
 
 ---
 
 ## Configuration
 
-All properties live under the `mcache` prefix.
+All properties live under the `mcache` prefix and are listed in the configuration metadata, so
+IDEs complete them.
 
-### Minimal
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `mcache.enabled` | `boolean` | `true` | Turns the whole library on or off (caching, cache manager, key generator, error handler) |
+| `mcache.tenant-aware` | `boolean` | `false` | Prefixes cache keys with the tenant returned by the `TenantKeyResolver` bean; when `false` the resolver is never called |
+| `mcache.default-ttl` | `Duration` | `1h` | TTL of every cache without its own TTL; `0` means entries never expire |
+| `mcache.caches.<name>.ttl` | `Duration` | `default-ttl` | TTL of the cache named `<name>`, as in `@Cacheable("<name>")` |
+| `mcache.redis.allowed-packages` | `List<String>` | empty (any class) | Packages whose classes may be deserialized from Redis, besides `java.lang`, `java.util`, `java.time` and `java.math` |
+| `mcache.redis.transaction-aware` | `boolean` | `false` | Applies cache writes made inside a transaction only when it commits |
+
+Durations use the Spring Boot format (`30s`, `15m`, `2h`, `7d`); a plain number is read as minutes.
+Negative values stop the application at startup with an error that names the property.
 
 ```properties
-# application.properties
-
-# Default TTL for all caches. Default: 1h
-mcache.default-ttl=1h
-```
-
-### Full example
-
-```properties
-# application.properties
-
-# Enable tenant-prefixed keys (see TenantKeyResolver section below). Default: false
 mcache.tenant-aware=true
-
-# Default TTL for caches not listed below
 mcache.default-ttl=7d
-
-# Per-cache TTL: the key after "caches." is the cache name used in @Cacheable.
-# The cache inherits serializer and key prefix, and overrides the TTL only.
 mcache.caches.products.ttl=30m
-
-# Auth cache expires much faster
 mcache.caches.auth.ttl=1m
+mcache.redis.allowed-packages=com.example.catalog,com.example.shared
 ```
 
 The same in YAML:
@@ -96,241 +156,218 @@ mcache:
       ttl: 30m
     auth:
       ttl: 1m
+  redis:
+    allowed-packages:
+      - com.example.catalog
+      - com.example.shared
 ```
 
-**Durations** use Spring Boot's format (`30s`, `15m`, `2h`, `7d`); a plain number is read as
-minutes. On Redis a TTL of `0` means *entries never expire*. Negative values stop the application
-at startup with an error that names the property.
-
-### Redis connection
-
-Configure the Redis connection using standard Spring Boot properties:
-
-```properties
-spring.data.redis.host=localhost
-spring.data.redis.port=6379
-spring.data.redis.database=0
-spring.data.redis.timeout=1000
-spring.data.redis.password=your-secret   # optional
-```
-
-### All available properties
-
-| Property | Type | Default | Description |
-|---|---|---|---|
-| `mcache.enabled` | `boolean` | `true` | Turns the whole library on or off (caching, cache manager, key generator, error handler) |
-| `mcache.tenant-aware` | `boolean` | `false` | Prepend the tenant key from the `TenantKeyResolver` bean to cache keys; when `false` the resolver is never called |
-| `mcache.default-ttl` | `Duration` | `1h` | Default TTL; plain numbers are minutes, `0` = never expire |
-| `mcache.caches.<name>.ttl` | `Duration` | — (uses `default-ttl`) | TTL of the cache named `<name>` (as in `@Cacheable("<name>")`) |
-| `mcache.redis.transaction-aware` | `boolean` | `false` | Defer cache puts/evictions made inside a transaction until it commits (see below) |
-| `mcache.redis.allowed-packages` | `List<String>` | empty (any class) | Packages whose classes may be deserialized from Redis, besides `java.lang`, `java.util`, `java.time`, `java.math` |
+The Redis connection uses the standard Spring Boot properties (`spring.data.redis.host`, `port`,
+`password`, `timeout`, `ssl.enabled`, ...).
 
 ---
 
-## Using the cache key generator
+## Cache keys
 
-Reference `"cacheKeyGenerator"` in any `@Cacheable`, `@CacheEvict`, or `@CachePut` annotation.
+Name the `cacheKeyGenerator` bean in `@Cacheable`, `@CachePut` and `@CacheEvict`. Redis stores each
+entry as `{cacheName}:{key}`, where the key is built from the method name and its parameters:
 
-### No parameters
+```
+{methodName}                              →  findCategories
+{methodName}/{param1}/{param2}/...        →  findProducts/books/10/50
+{tenant}_{methodName}/{param1}/...        →  TENANT_A_findProducts/books/10/50
+```
 
-When the method has no parameters, the key is just the method name — **no trailing slash is appended**.
+- Parameters are joined with `/` in declaration order; a method without parameters has no
+  trailing slash.
+- `null` is written as `<null>`.
+- Arrays, primitive and nested ones included, are written by content: equal arrays give equal keys
+  (`findByIds/[1, 2, 3]`).
+- Any other value is written with its `toString()`.
+
+The single colon after the cache name replaces Spring's default `::`, which makes RedisInsight show
+an empty folder level.
+
+### Multi-tenant keys
+
+To isolate entries per tenant, set `mcache.tenant-aware=true` **and** register a
+`TenantKeyResolver` bean:
 
 ```java
-@Cacheable(value = "defaultCache", keyGenerator = "cacheKeyGenerator")
-public List<CategoryDto> getCategories() {
-    // Cached under: getCategories
-    return categoryRepository.findAll();
-}
-```
-
-> **Note on Redis GUI tools (e.g. RedisInsight):** the library uses a single colon `{cacheName}:` as the
-> key prefix instead of Spring's default `{cacheName}::`. The double colon would cause RedisInsight to
-> render a phantom empty folder because it splits on `:` and the double colon produces an empty segment.
-> Keys are stored as `defaultCache:getCategories`, which RedisInsight renders correctly as
-> `defaultCache` → `getCategories` with no extra nesting.
-
-### Single parameter
-
-```java
-@Cacheable(value = "defaultCache", keyGenerator = "cacheKeyGenerator")
-public ProductDto findProductById(Long productId) {
-    // Cached under: findProductById/42
-    return productRepository.findById(productId);
-}
-```
-
-### Multiple parameters
-
-All parameters are joined with `/` in the order they appear in the method signature:
-
-```java
-@Cacheable(value = "defaultCache", keyGenerator = "cacheKeyGenerator")
-public List<ProductDto> findProducts(String category, BigDecimal minPrice, BigDecimal maxPrice) {
-    // Cached under: findProducts/books/10/50
-    return productRepository.findByCategoryAndPriceBetween(category, minPrice, maxPrice);
-}
-```
-
-> **Important:** every unique combination of parameter values produces a distinct cache entry.
-> `findProducts("books", min, max)` and `findProducts("music", min, max)` are stored separately.
-
-### Evicting a specific entry
-
-Pass the same parameters you used when caching to target the exact key:
-
-```java
-@CacheEvict(value = "defaultCache", keyGenerator = "cacheKeyGenerator")
-public void evictProducts(String category, BigDecimal minPrice, BigDecimal maxPrice) {
-    // Removes findProducts/books/10/50
-}
-```
-
-### Generated key format
-
-```
-# Default (tenant-aware=false) — no prefix:
-{methodName}
-→  getCategories
-
-{methodName}/{param1}/{param2}/...
-→  findProducts/books/10/50
-
-# With tenant prefix (tenant-aware=true + custom TenantKeyResolver):
-{tenantKey}_{methodName}
-→  TENANT_A_getCategories
-
-{tenantKey}_{methodName}/{param1}/{param2}/...
-→  TENANT_A_findProducts/books/10/50
-```
-
-How parameters are written:
-
-- `null` becomes `<null>`: `findProducts/<null>/10`
-- arrays (primitive and nested ones included) are written by content, so equal arrays give equal
-  keys: `findByIds/[1, 2, 3]`
-- any other value uses its `toString()`
-
-### Key format limitations
-
-The generator favours readable keys over strict uniqueness. Be aware of these cases:
-
-- **Separators are not escaped.** `find("a/b")` and `find("a", "b")` both produce `find/a/b`;
-  tenant `A` with method `B_x` and tenant `A_B` with method `x` both produce `A_B_x`. This matters
-  only when values contain `/` or `_` and the methods share a cache.
-- **Only the method name is used.** Overloaded methods, or methods with the same name in different
-  classes, collide when they share a cache.
-- **Parameters need a meaningful `toString()`.** A type that does not override it renders as
-  `ClassName@hash`, which differs on every call: the cache never hits and Redis keeps growing.
-- `<null>` and the string `"<null>"` produce the same segment.
-
-For these cases use an explicit SpEL key (`@Cacheable(value = "products", key = "#category + ':' + #page")`)
-or a dedicated cache.
-
----
-
-## Multi-tenant cache keys (TenantKeyResolver)
-
-To enable per-tenant cache isolation, turn tenant awareness on **and** register a
-`TenantKeyResolver` bean. Both are required:
-
-```properties
-mcache.tenant-aware=true
-```
-
-```java
-import it.sgamo.mcache.keygen.TenantKeyResolver;
-
 @Component
-public class MyTenantKeyResolver implements TenantKeyResolver {
-
-    @Autowired
-    private TenantContext tenantContext;
+public class HeaderTenantKeyResolver implements TenantKeyResolver {
 
     @Override
     public String resolveTenantKey() {
-        // Return a stable, URL-safe string that identifies the current tenant.
-        // Examples: tenant ID, organisation ID, account ID…
-        return tenantContext.currentTenantId();
+        var attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        var tenant = attributes == null ? null : attributes.getRequest().getHeader("X-Tenant");
+        return tenant == null ? "" : tenant;
     }
 }
 ```
 
-**Rules for the returned value:**
-- Must be non-null (return `""` to disable prefixing for that request)
-- Must be URL-safe (avoid `/`, `:`, spaces)
-- Must be stable for the duration of a single request
+The returned value must never be `null` (return `""` for no prefix), should avoid `/`, `:` and
+spaces, and must be stable during a request.
 
-With `mcache.tenant-aware=false` (the default) the resolver is never called and keys have no
-prefix, even if a resolver bean exists: this lets you switch tenant isolation off per profile
-without removing the bean.
+With `mcache.tenant-aware=false` the resolver is never called, so tenant isolation can be turned off
+per profile without removing the bean. Without a resolver bean the starter registers
+`NoOpTenantKeyResolver`, which returns `""`; enabling `tenant-aware` in that case logs a warning at
+startup.
 
-When no `TenantKeyResolver` bean is found in the context, the starter registers
-`NoOpTenantKeyResolver` which returns `""` — keys are generated without any prefix. Enabling
-`mcache.tenant-aware` in that case logs a warning at startup.
+### Known limitations
+
+The generator favours readable keys over strict uniqueness:
+
+- **Separators are not escaped.** `find("a/b")` and `find("a", "b")` both produce `find/a/b`;
+  tenant `A` with method `B_x` and tenant `A_B` with method `x` both produce `A_B_x`.
+- **Only the method name is used.** Overloaded methods, or methods with the same name in different
+  classes, collide when they share a cache.
+- **Parameters need a meaningful `toString()`.** A type that does not override it renders as
+  `ClassName@hash`, which changes on every call: the cache never hits and Redis keeps growing.
+- `null` and the string `"<null>"` produce the same segment.
+
+In these cases use an explicit SpEL key (`key = "#category + ':' + #page"`) or a dedicated cache.
+
+---
+
+## Serialization
+
+Values are written to Redis as JSON together with their Java type, so a value read from the cache
+has the class it had when it was stored: records, final classes, `Long`, `BigDecimal`, `LocalDate`,
+`Instant`, enums, arrays and polymorphic collections all round-trip unchanged.
+
+The serializer has its own Jackson mapper, so the application's web JSON settings do not change the
+data in Redis. `JacksonModule` beans in the context are registered on it.
+
+### Security
+
+Because the class to instantiate is read from the stored JSON, restrict it in production, especially
+when other systems can write to the same Redis instance:
+
+```properties
+mcache.redis.allowed-packages=com.example.catalog,com.example.shared
+```
+
+Classes in `java.lang`, `java.util`, `java.time` and `java.math`, and arrays, are always allowed.
+When the property is empty **every class is accepted** and a warning is logged at startup.
+
+### Limitations
+
+- Immutable JDK collections (`List.of`, `Set.of`, `Map.of`) come back as equal collections of the
+  same interface, but not of the same implementation class.
+- `Optional` return values are unwrapped by Spring's cache abstraction before they are stored and
+  wrapped again on read.
 
 ---
 
 ## Error handling
 
-The starter installs `LoggingCacheErrorHandler` globally. This means:
+The starter installs `LoggingCacheErrorHandler`, so a cache failure never reaches the caller:
 
-- Cache `GET` failure → **treated as a cache miss** (method executes normally)
-- Cache `PUT` failure → **method result still returned** to the caller, just not cached
-- Cache `EVICT` failure → **stale entries may remain** until TTL expires
-- Cache `CLEAR` failure → **logged, application continues**
+| Failure | Effect |
+|---|---|
+| `GET` | Treated as a cache miss: the method runs normally |
+| `PUT` | The result is returned to the caller, just not cached |
+| `EVICT` | Stale entries may remain until their TTL expires |
+| `CLEAR` | Logged; the application continues |
 
 Each failure is logged as one `WARN` line with the cache name, the key, the exception type and,
-when the exception wraps another one, the type and message of the root cause:
+when the exception wraps another one, the type and message of its root cause:
 
 ```
-WARN  LoggingCacheErrorHandler - Cache GET error on cache 'products' for key 'findProductById/42': RedisConnectionFailureException caused by ConnectException: Connection refused
+WARN  LoggingCacheErrorHandler - Cache GET error on cache 'products' for key 'findProducts/books': RedisConnectionFailureException caused by ConnectException: Connection refused
 ```
 
-To see the full stack trace, set the handler's logger to `DEBUG`:
+Set the handler's logger to `DEBUG` to also get the stack trace:
 
 ```properties
 logging.level.it.sgamo.mcache.handler.LoggingCacheErrorHandler=DEBUG
 ```
 
-This prevents Redis downtime from crashing the application.
+Spring Data Redis 4 writes cache entries asynchronously: a `PUT` that fails because Redis is
+unreachable does not throw and never reaches the error handler, so only the `GET` failure is logged.
 
-> **Note on Redis writes:** Spring Data Redis 4 writes cache entries asynchronously, so a `PUT` that
-> fails because Redis is unreachable does not throw and never reaches the error handler: only the `GET`
-> failure is logged. The caller still receives the method result, which is simply not cached.
+Keep `spring.data.redis.timeout` short (for example `500ms`): while Redis is down, every cached call
+waits for the timeout before running the method.
 
-### Overriding the error handler
+---
 
-If logging is not enough (e.g. you need alerts or want to rethrow), declare your own `CacheErrorHandler` bean — the library default is skipped automatically:
+## In-memory fallback
+
+When the Redis cache manager cannot be created, the starter registers Spring's
+`ConcurrentMapCacheManager`. This happens when:
+
+- `spring-data-redis` is not on the classpath;
+- there is no `RedisConnectionFactory` bean, for example because Spring Boot's Redis
+  auto-configuration is excluded;
+- Jackson 3 is not on the classpath.
+
+Caches are created on first use, and the ones listed under `mcache.caches` at startup. If Spring
+Boot's own cache auto-configuration (`spring-boot-starter-cache`) is present, its cache manager, for
+example one chosen with `spring.cache.type`, is used instead.
+
+> **The in-memory cache ignores every TTL and has no size limit.** It is meant for tests, local
+> development and services that do not need a shared cache.
+
+---
+
+## Transactions
+
+By default cache writes happen immediately. With `mcache.redis.transaction-aware=true`, a
+`@CachePut` or `@CacheEvict` executed inside a Spring-managed transaction is applied only when the
+transaction commits and discarded on rollback, so the cache never holds data that the database
+rolled back. Outside a transaction the setting has no effect.
+
+With this setting `RedisCacheManager#getCacheConfigurations()` fails, because the caches are wrapped
+in a `TransactionAwareCacheDecorator`: read a single cache through `getCache(name)` and the
+decorator's `getTargetCache()` instead.
+
+---
+
+## Customization
+
+Every bean of the starter backs off when the application declares its own:
 
 ```java
-@Bean
-public CacheErrorHandler myCacheErrorHandler() {
-    return new CacheErrorHandler() {
-        @Override
-        public void handleCacheGetError(RuntimeException ex, Cache cache, Object key) {
-            alertingService.sendAlert("Cache GET failure on " + cache.getName(), ex);
-        }
-        @Override
-        public void handleCachePutError(RuntimeException ex, Cache cache, Object key, Object value) {
-            alertingService.sendAlert("Cache PUT failure on " + cache.getName(), ex);
-        }
-        @Override
-        public void handleCacheEvictError(RuntimeException ex, Cache cache, Object key) {
-            alertingService.sendAlert("Cache EVICT failure on " + cache.getName(), ex);
-        }
-        @Override
-        public void handleCacheClearError(RuntimeException ex, Cache cache) {
-            alertingService.sendAlert("Cache CLEAR failure on " + cache.getName(), ex);
-        }
-    };
+@Configuration
+public class CacheCustomization {
+
+    // Replaces the key generator: the bean name must be "cacheKeyGenerator".
+    // KeyGenerator beans with other names coexist with the library's one.
+    @Bean(MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME)
+    public KeyGenerator cacheKeyGenerator() {
+        return (target, method, params) -> method.getName();
+    }
+
+    // Replaces the error handler, for example to send alerts
+    @Bean
+    public CacheErrorHandler cacheErrorHandler() {
+        return new SimpleCacheErrorHandler();
+    }
+
+    // Replaces the Redis value serializer: the bean name matters
+    @Bean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME)
+    public RedisSerializer<Object> mcacheRedisValueSerializer() {
+        return RedisSerializer.json();
+    }
+
+    // Tunes the library's RedisCacheManager without replacing it
+    // (needs spring-boot-starter-cache on the classpath)
+    @Bean
+    public RedisCacheManagerBuilderCustomizer statisticsCustomizer() {
+        return builder -> builder.enableStatistics();
+    }
 }
 ```
 
-### Using your own CachingConfigurer
+A `CacheManager` bean of the application replaces the library's cache manager entirely, TTLs and
+serializer included.
 
-Spring accepts a single `CachingConfigurer`. If your application defines one, the library's
-configurer is skipped and the error handler is no longer installed automatically: return it from
-your own configurer, reusing the library's handler if you like:
+### Your own CachingConfigurer
+
+Spring accepts a single `CachingConfigurer`. When the application defines one, the library's
+configurer backs off and the error handler is no longer installed automatically: return it from
+your configurer.
 
 ```java
 @Configuration
@@ -343,169 +380,10 @@ public class CachingConfig implements CachingConfigurer {
 }
 ```
 
----
+### Switching the library off
 
-## Fallback: in-memory cache (no Redis)
-
-When the Redis cache manager cannot be created, the starter uses `ConcurrentMapCacheManager`
-(Spring's built-in in-memory cache). This happens when:
-
-- `spring-data-redis` is not on the classpath;
-- it is on the classpath but there is no `RedisConnectionFactory` bean (for example the Spring Boot
-  Redis auto-configuration is excluded);
-- Jackson 3 is not on the classpath.
-
-If Spring Boot's own cache auto-configuration (`spring-boot-starter-cache`) is present, it runs
-before the fallback and its cache manager (for example one selected with `spring.cache.type`) is
-used instead. The fallback is ideal for:
-
-- Unit and integration tests
-- Local development without Docker/Redis
-- Microservices that don't need distributed caching
-
-Any cache name used in an annotation is created on first use; the caches listed in
-`mcache.caches` are created at startup.
-
-> **Note:** The in-memory cache **ignores all TTL settings** (`mcache.default-ttl`
-> and the per-cache TTLs) and has no size limit. It is not suitable
-> for production use with high-memory workloads. Add `spring-boot-starter-data-redis`
-> and configure `spring.data.redis.*` for production.
-
----
-
-## Transactions (Redis)
-
-By default cache writes happen immediately. With `mcache.redis.transaction-aware=true`, a
-`@CachePut` or `@CacheEvict` executed inside a Spring-managed transaction is applied only when the
-transaction commits, and discarded on rollback, so the cache never holds data that the database
-rolled back. Outside a transaction the setting has no effect.
-
-> **Note:** with transaction awareness enabled, Spring Data Redis'
-> `RedisCacheManager#getCacheConfigurations()` fails because the caches are wrapped in a
-> `TransactionAwareCacheDecorator`; read a single cache configuration through `getCache(name)`
-> and the decorator's `getTargetCache()` instead.
-
----
-
-## Value serialization (Redis)
-
-Values are written as JSON together with their Java type, so a value read from the cache has the
-same class it had when it was stored: records, final classes, `Long`, `BigDecimal`, `LocalDate`,
-`Instant`, enums, arrays and polymorphic collections all round-trip unchanged.
-
-The serializer uses its own Jackson mapper, so changes to the application's web JSON settings do not
-change the format of the data in Redis. `JacksonModule` beans in the context are registered on it.
-
-### Restricting deserializable classes
-
-Because the type is read from the stored JSON, restrict which classes may be instantiated:
-
-```properties
-mcache.redis.allowed-packages=com.example.catalog.dto,com.example.shared
-```
-
-Classes in `java.lang`, `java.util`, `java.time` and `java.math`, and arrays, are always allowed.
-When the property is empty **every class is accepted** and a warning is logged at startup: set it
-in production, especially if other systems can write to the same Redis instance.
-
-### Known limitations
-
-- Immutable JDK collections (`List.of`, `Set.of`, `Map.of`) come back as equal collections of the
-  same interface (`List`, `Set`, `Map`), but not of the same implementation class.
-- `Optional` values are not stored as such: Spring's cache abstraction unwraps `Optional` return
-  values before storing them and wraps them again on read.
-
-To replace the serializer, declare a `RedisSerializer<Object>` bean named `mcacheRedisValueSerializer`
-(see below).
-
----
-
-## Overriding defaults
-
-All beans are registered with `@ConditionalOnMissingBean`, so you can override
-any component by simply declaring your own bean:
-
-```java
-// Override the CacheManager entirely
-@Bean
-public CacheManager myCacheManager(RedisConnectionFactory factory) {
-    return RedisCacheManager.builder(factory).build();
-}
-
-// Replace the key generator: the bean name must be "cacheKeyGenerator"
-// (MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME). KeyGenerator beans with other
-// names are left alone and coexist with the library's one.
-@Bean(MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME)
-public KeyGenerator cacheKeyGenerator() {
-    return (target, method, params) -> method.getName();
-}
-
-// Override the TenantKeyResolver
-@Bean
-public TenantKeyResolver myResolver() {
-    return () -> "FIXED_TENANT";
-}
-
-// Override the error handler
-@Bean
-public CacheErrorHandler myCacheErrorHandler() {
-    return new MyCacheErrorHandler();
-}
-
-// Tune the library's RedisCacheManager without replacing it
-// (requires spring-boot-cache, included in spring-boot-starter-cache)
-@Bean
-public RedisCacheManagerBuilderCustomizer statisticsCustomizer() {
-    return builder -> builder.enableStatistics();
-}
-
-// Override the Redis value serializer (the bean name matters)
-@Bean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME)
-public RedisSerializer<Object> mcacheRedisValueSerializer() {
-    return RedisSerializer.json();
-}
-```
-
----
-
-## Integration example
-
-```java
-// 1. Implement TenantKeyResolver to enable per-tenant cache isolation
-@Component
-public class MyTenantKeyResolver implements TenantKeyResolver {
-    @Autowired private TenantContext tenantContext;
-
-    @Override
-    public String resolveTenantKey() {
-        return tenantContext.currentTenantId();
-    }
-}
-
-// 2. Use the key generator in your service
-@Service
-public class ProductService {
-
-    @Cacheable(value = "productCache", keyGenerator = "cacheKeyGenerator")
-    public ProductDto findProductById(Long productId) {
-        return productRepository.findById(productId);
-    }
-
-    @Cacheable(value = "productCache", keyGenerator = "cacheKeyGenerator")
-    public List<ProductDto> findProducts(String category, BigDecimal minPrice, BigDecimal maxPrice) {
-        return productRepository.findByCategoryAndPriceBetween(category, minPrice, maxPrice);
-    }
-}
-```
-
-```properties
-# application.properties
-mcache.tenant-aware=true
-mcache.default-ttl=1h
-
-mcache.caches.productCache.ttl=30m
-mcache.caches.categoryCache.ttl=1d
-```
+`mcache.enabled=false` removes everything the starter registers, `@EnableCaching` included, for
+example in a profile where the application configures caching itself.
 
 ---
 
@@ -515,52 +393,28 @@ mcache.caches.categoryCache.ttl=1d
 # Unit tests, integration tests and coverage check
 ./mvnw verify
 
-# Build and install to the local Maven repository
-./mvnw clean install
-
-# Build without tests
-./mvnw clean install -DskipTests
+# Install in the local Maven repository without running the tests
+./mvnw install -DskipTests
 ```
 
 `./mvnw verify` runs:
 
-- **unit tests** (`*Test.java`, Surefire) with a mocked `RedisConnectionFactory`, no Redis needed;
-- **integration tests** (`*IT.java`, Failsafe) against a real Redis started by
-  [Testcontainers](https://testcontainers.com/). They need Docker; without it the Redis tests are
-  skipped and the build stays green;
+- **unit tests** (`*Test.java`) with a mocked `RedisConnectionFactory`, no Redis needed;
+- **integration tests** (`*IT.java`) against a real Redis started by
+  [Testcontainers](https://testcontainers.com/). They need Docker: without it the tests that use
+  Redis are skipped and the build stays green;
 - **coverage** with JaCoCo on unit and integration tests together. The report is written to
   `target/site/jacoco/index.html` and the build fails below 80% line or 70% branch coverage.
 
----
+## Contributing
 
-## Project structure
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-```
-src/main/java/it/sgamo/mcache/
-├── autoconfigure/
-│   ├── MCacheAutoConfiguration.java              Main auto-config: EnableCaching, KeyGenerator, error handler
-│   ├── MCacheCachingConfigurer.java              CachingConfigurer that installs the error handler
-│   ├── MCacheInMemoryAutoConfiguration.java      In-memory CacheManager when no other one exists
-│   ├── MCacheProperties.java                     @ConfigurationProperties("mcache")
-│   ├── MCacheRedisProperties.java                Redis settings (mcache.redis.*)
-│   ├── MCacheSpec.java                           Per-cache settings (mcache.caches.<name>.*)
-│   ├── MCacheRedisAutoConfiguration.java         RedisCacheManager (needs a RedisConnectionFactory bean)
-│   └── MCacheRedisBuilderCustomizers.java        Applies RedisCacheManagerBuilderCustomizer beans
-├── keygen/
-│   ├── TenantKeyResolver.java                    Interface: implement to enable tenant-prefixed keys
-│   ├── TenantAwareKeyGenerator.java              KeyGenerator implementation
-│   └── NoOpTenantKeyResolver.java                Default resolver (no prefix)
-├── redis/
-│   ├── MCacheRedisSerializerFactory.java         Builds the JSON value serializer and its type validator
-│   ├── MCacheJsonRedisSerializer.java            RedisSerializer that keeps the Java type of each value
-│   └── MCacheTypeResolverBuilder.java            Jackson default typing for every non-primitive type
-└── handler/
-    └── LoggingCacheErrorHandler.java             Swallows cache errors and logs WARN
+## Security
 
-src/main/resources/
-└── META-INF/spring/
-    └── org.springframework.boot.autoconfigure.AutoConfiguration.imports
-```
+Do not open public issues for vulnerabilities: follow [SECURITY.md](SECURITY.md).
 
----
+## License
 
+Released under the [Apache License 2.0](LICENSE).
