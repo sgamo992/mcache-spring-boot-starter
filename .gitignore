@@ -6,6 +6,9 @@ pom.xml.versionsBackup
 pom.xml.next
 release.properties
 
+# Maven Wrapper (only-script distribution: no jar is committed)
+.mvn/wrapper/maven-wrapper.jar
+
 # IntelliJ IDEA
 .idea/
 *.iws
