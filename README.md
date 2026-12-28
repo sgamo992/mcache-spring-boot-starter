@@ -279,10 +279,17 @@ The starter installs `LoggingCacheErrorHandler` globally. This means:
 - Cache `EVICT` failure → **stale entries may remain** until TTL expires
 - Cache `CLEAR` failure → **logged, application continues**
 
-All failures are logged at `WARN` level with the cache name, key, and exception message:
+Each failure is logged as one `WARN` line with the cache name, the key, the exception type and,
+when the exception wraps another one, the type and message of the root cause:
 
 ```
-WARN  LoggingCacheErrorHandler - Cache GET error on cache 'defaultCache' for key 'findProductById/42': Connection refused
+WARN  LoggingCacheErrorHandler - Cache GET error on cache 'products' for key 'findProductById/42': RedisConnectionFailureException caused by ConnectException: Connection refused
+```
+
+To see the full stack trace, set the handler's logger to `DEBUG`:
+
+```properties
+logging.level.it.sgamo.mcache.handler.LoggingCacheErrorHandler=DEBUG
 ```
 
 This prevents Redis downtime from crashing the application.

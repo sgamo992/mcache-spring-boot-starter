@@ -1,27 +1,42 @@
 package it.sgamo.mcache.handler;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.Cache;
+import org.springframework.cache.concurrent.ConcurrentMapCache;
 
+import java.net.ConnectException;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
+/**
+ * Verifies that {@link LoggingCacheErrorHandler} never rethrows and logs useful, compact messages.
+ */
+@ExtendWith(OutputCaptureExtension.class)
 class LoggingCacheErrorHandlerTest {
 
-    @Mock
-    private Cache cache;
-
-    private LoggingCacheErrorHandler handler;
+    private final Logger logger = (Logger) LoggerFactory.getLogger(LoggingCacheErrorHandler.class);
+    private final LoggingCacheErrorHandler handler = new LoggingCacheErrorHandler();
+    private final Cache cache = new ConcurrentMapCache("products");
+    private Level originalLevel;
 
     @BeforeEach
-    void setUp() {
-        handler = new LoggingCacheErrorHandler();
-        when(cache.getName()).thenReturn("testCache");
+    void rememberLevel() {
+        originalLevel = logger.getLevel();
+        logger.setLevel(Level.INFO);
+    }
+
+    @AfterEach
+    void restoreLevel() {
+        logger.setLevel(originalLevel);
     }
 
     // -------------------------------------------------------------------------
@@ -29,58 +44,67 @@ class LoggingCacheErrorHandlerTest {
     // -------------------------------------------------------------------------
 
     @Test
-    void handleCacheGetError_doesNotThrow() {
-        assertThatCode(() ->
-                handler.handleCacheGetError(new RuntimeException("Redis timeout"), cache, "myKey"))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void handleCachePutError_doesNotThrow() {
-        assertThatCode(() ->
-                handler.handleCachePutError(new RuntimeException("Serialization failed"), cache, "myKey", "myValue"))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void handleCacheEvictError_doesNotThrow() {
-        assertThatCode(() ->
-                handler.handleCacheEvictError(new RuntimeException("Connection refused"), cache, "myKey"))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void handleCacheClearError_doesNotThrow() {
-        assertThatCode(() ->
-                handler.handleCacheClearError(new RuntimeException("Cluster down"), cache))
-                .doesNotThrowAnyException();
+    void handlers_neverRethrow() {
+        var error = new RuntimeException("Redis timeout");
+        assertThatCode(() -> {
+            handler.handleCacheGetError(error, cache, "k");
+            handler.handleCachePutError(error, cache, "k", "v");
+            handler.handleCacheEvictError(error, cache, "k");
+            handler.handleCacheClearError(error, cache);
+        }).doesNotThrowAnyException();
     }
 
     // -------------------------------------------------------------------------
-    // Verify the cache name is accessed (ensures the log line has context)
+    // Log content
     // -------------------------------------------------------------------------
 
     @Test
-    void handleCacheGetError_accessesCacheName() {
-        handler.handleCacheGetError(new RuntimeException("err"), cache, "k");
-        org.mockito.Mockito.verify(cache).getName();
+    void get_logsCacheKeyTypeAndMessage(CapturedOutput output) {
+        handler.handleCacheGetError(new IllegalStateException("Redis timeout"), cache, "findProducts/books");
+
+        assertThat(output).contains("WARN")
+                .contains("Cache GET error on cache 'products' for key 'findProducts/books': IllegalStateException: Redis timeout");
     }
 
     @Test
-    void handleCachePutError_accessesCacheName() {
-        handler.handleCachePutError(new RuntimeException("err"), cache, "k", "v");
-        org.mockito.Mockito.verify(cache).getName();
+    void put_logsTheRootCause(CapturedOutput output) {
+        var wrapped = new RuntimeException("Could not connect", new ConnectException("Connection refused"));
+
+        handler.handleCachePutError(wrapped, cache, "k", "v");
+
+        assertThat(output).contains("Cache PUT error on cache 'products' for key 'k': RuntimeException caused by ConnectException: Connection refused");
     }
 
     @Test
-    void handleCacheEvictError_accessesCacheName() {
-        handler.handleCacheEvictError(new RuntimeException("err"), cache, "k");
-        org.mockito.Mockito.verify(cache).getName();
+    void evict_withoutMessage_logsTheTypeOnly(CapturedOutput output) {
+        handler.handleCacheEvictError(new IllegalStateException(), cache, "k");
+
+        assertThat(output).contains("Cache EVICT error on cache 'products' for key 'k': IllegalStateException");
     }
 
     @Test
-    void handleCacheClearError_accessesCacheName() {
-        handler.handleCacheClearError(new RuntimeException("err"), cache);
-        org.mockito.Mockito.verify(cache).getName();
+    void clear_logsTheCacheName(CapturedOutput output) {
+        handler.handleCacheClearError(new IllegalStateException("Cluster down"), cache);
+
+        assertThat(output).contains("Cache CLEAR error on cache 'products': IllegalStateException: Cluster down");
+    }
+
+    @Test
+    void stackTrace_isNotLoggedAtInfoLevel(CapturedOutput output) {
+        handler.handleCacheGetError(new IllegalStateException("boom"), cache, "k");
+
+        assertThat(output).doesNotContain("Stack trace of the cache GET error")
+                .doesNotContain("at it.sgamo.mcache");
+    }
+
+    @Test
+    void stackTrace_isLoggedAtDebugLevel(CapturedOutput output) {
+        logger.setLevel(Level.DEBUG);
+
+        handler.handleCacheGetError(new IllegalStateException("boom"), cache, "k");
+
+        assertThat(output).contains("Stack trace of the cache GET error")
+                .contains("java.lang.IllegalStateException: boom")
+                .contains("at it.sgamo.mcache.handler.LoggingCacheErrorHandlerTest");
     }
 }

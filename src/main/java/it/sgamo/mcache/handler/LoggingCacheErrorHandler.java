@@ -3,6 +3,7 @@ package it.sgamo.mcache.handler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.core.NestedExceptionUtils;
 
 /**
  * A {@link CacheErrorHandler} that logs all cache errors at {@code WARN} level
@@ -29,9 +30,13 @@ import org.springframework.cache.interceptor.CacheErrorHandler;
  * application defines its own {@code CacheErrorHandler} or {@code CachingConfigurer}.
  *
  * <h2>Log format</h2>
+ * <p>Each failure produces one compact {@code WARN} line with the exception type and, when the
+ * exception wraps another one, the type and message of the root cause:
  * <pre>{@code
- * WARN  LoggingCacheErrorHandler - Cache GET error on cache 'defaultCache' for key 'TENANT_A_findProducts/books': Connection refused
+ * WARN  LoggingCacheErrorHandler - Cache GET error on cache 'products' for key 'TENANT_A_findProducts/books':
+ *       RedisConnectionFailureException caused by ConnectException: Connection refused
  * }</pre>
+ * <p>With the logger at {@code DEBUG} level the full stack trace is logged as well.
  */
 @Slf4j
 public class LoggingCacheErrorHandler implements CacheErrorHandler {
@@ -48,8 +53,8 @@ public class LoggingCacheErrorHandler implements CacheErrorHandler {
      */
     @Override
     public void handleCacheGetError(RuntimeException exception, Cache cache, Object key) {
-        log.warn("Cache GET error on cache '{}' for key '{}': {}",
-                cache.getName(), key, exception.getMessage());
+        log.warn("Cache GET error on cache '{}' for key '{}': {}", cache.getName(), key, describe(exception));
+        logStackTrace("GET", exception);
     }
 
     /**
@@ -65,8 +70,8 @@ public class LoggingCacheErrorHandler implements CacheErrorHandler {
      */
     @Override
     public void handleCachePutError(RuntimeException exception, Cache cache, Object key, Object value) {
-        log.warn("Cache PUT error on cache '{}' for key '{}': {}",
-                cache.getName(), key, exception.getMessage());
+        log.warn("Cache PUT error on cache '{}' for key '{}': {}", cache.getName(), key, describe(exception));
+        logStackTrace("PUT", exception);
     }
 
     /**
@@ -81,8 +86,8 @@ public class LoggingCacheErrorHandler implements CacheErrorHandler {
      */
     @Override
     public void handleCacheEvictError(RuntimeException exception, Cache cache, Object key) {
-        log.warn("Cache EVICT error on cache '{}' for key '{}': {}",
-                cache.getName(), key, exception.getMessage());
+        log.warn("Cache EVICT error on cache '{}' for key '{}': {}", cache.getName(), key, describe(exception));
+        logStackTrace("EVICT", exception);
     }
 
     /**
@@ -96,7 +101,28 @@ public class LoggingCacheErrorHandler implements CacheErrorHandler {
      */
     @Override
     public void handleCacheClearError(RuntimeException exception, Cache cache) {
-        log.warn("Cache CLEAR error on cache '{}': {}",
-                cache.getName(), exception.getMessage());
+        log.warn("Cache CLEAR error on cache '{}': {}", cache.getName(), describe(exception));
+        logStackTrace("CLEAR", exception);
+    }
+
+    /**
+     * Summarizes an exception as its type plus the type and message of its root cause.
+     */
+    private static String describe(RuntimeException exception) {
+        var root = NestedExceptionUtils.getMostSpecificCause(exception);
+        var summary = exception.getClass().getSimpleName();
+        if (root != exception) {
+            summary += " caused by " + root.getClass().getSimpleName();
+        }
+        return root.getMessage() == null ? summary : summary + ": " + root.getMessage();
+    }
+
+    /**
+     * Logs the full stack trace when the logger is at {@code DEBUG} level.
+     */
+    private static void logStackTrace(String operation, RuntimeException exception) {
+        if (log.isDebugEnabled()) {
+            log.debug("Stack trace of the cache {} error", operation, exception);
+        }
     }
 }
