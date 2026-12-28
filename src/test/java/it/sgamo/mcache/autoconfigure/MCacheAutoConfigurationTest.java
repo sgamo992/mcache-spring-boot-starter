@@ -15,6 +15,8 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.cache.interceptor.CacheInterceptor;
+import org.springframework.cache.interceptor.SimpleCacheErrorHandler;
 import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.RedisSerializer;
@@ -31,7 +33,6 @@ class MCacheAutoConfigurationTest {
      */
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(
-                    MCacheErrorHandlerAutoConfiguration.class,
                     MCacheAutoConfiguration.class,
                     MCacheRedisAutoConfiguration.class,
                     MCacheInMemoryAutoConfiguration.class))
@@ -138,10 +139,8 @@ class MCacheAutoConfigurationTest {
 
     @Test
     void errorHandler_isLoggingCacheErrorHandler() {
-        contextRunner.run(ctx -> {
-            CachingConfigurer configurer = ctx.getBean(MCacheAutoConfiguration.class);
-            assertThat(configurer.errorHandler()).isInstanceOf(LoggingCacheErrorHandler.class);
-        });
+        contextRunner.run(ctx -> assertThat(ctx.getBean(CacheInterceptor.class).getErrorHandler())
+                .isInstanceOf(LoggingCacheErrorHandler.class));
     }
 
     @Test
@@ -155,9 +154,26 @@ class MCacheAutoConfigurationTest {
         contextRunner
                 .withBean(CacheErrorHandler.class, () -> custom)
                 .run(ctx -> {
-                    CachingConfigurer configurer = ctx.getBean(MCacheAutoConfiguration.class);
-                    assertThat(configurer.errorHandler()).isSameAs(custom);
+                    assertThat(ctx.getBean(CacheInterceptor.class).getErrorHandler()).isSameAs(custom);
                     assertThat(ctx.getBeansOfType(CacheErrorHandler.class)).hasSize(1);
+                });
+    }
+
+    @Test
+    void applicationCachingConfigurer_replacesTheLibraryOne() {
+        var applicationHandler = new SimpleCacheErrorHandler();
+        CachingConfigurer applicationConfigurer = new CachingConfigurer() {
+            @Override
+            public CacheErrorHandler errorHandler() {
+                return applicationHandler;
+            }
+        };
+        contextRunner
+                .withBean(CachingConfigurer.class, () -> applicationConfigurer)
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(ctx).hasSingleBean(CachingConfigurer.class);
+                    assertThat(ctx.getBean(CacheInterceptor.class).getErrorHandler()).isSameAs(applicationHandler);
                 });
     }
 

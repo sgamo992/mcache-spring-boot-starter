@@ -275,6 +275,23 @@ public CacheErrorHandler myCacheErrorHandler() {
 }
 ```
 
+### Using your own CachingConfigurer
+
+Spring accepts a single `CachingConfigurer`. If your application defines one, the library's
+configurer is skipped and the error handler is no longer installed automatically: return it from
+your own configurer, reusing the library's handler if you like:
+
+```java
+@Configuration
+public class CachingConfig implements CachingConfigurer {
+
+    @Override
+    public CacheErrorHandler errorHandler() {
+        return new LoggingCacheErrorHandler();
+    }
+}
+```
+
 ---
 
 ## Fallback: in-memory cache (no Redis)
@@ -449,8 +466,8 @@ cd submodule-test/
 ```
 src/main/java/it/sgamo/mcache/
 ├── autoconfigure/
-│   ├── MCacheAutoConfiguration.java              Main auto-config: EnableCaching, KeyGenerator, error handler wiring
-│   ├── MCacheErrorHandlerAutoConfiguration.java  Registers CacheErrorHandler (overridable)
+│   ├── MCacheAutoConfiguration.java              Main auto-config: EnableCaching, KeyGenerator, error handler
+│   ├── MCacheCachingConfigurer.java              CachingConfigurer that installs the error handler
 │   ├── MCacheInMemoryAutoConfiguration.java      In-memory CacheManager when no other one exists
 │   ├── MCacheProperties.java                     @ConfigurationProperties("mcache")
 │   ├── MCacheRedisProperties.java                Redis settings (mcache.redis.*)

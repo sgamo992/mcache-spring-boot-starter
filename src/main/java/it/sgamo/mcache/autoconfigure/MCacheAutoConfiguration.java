@@ -31,8 +31,9 @@ import org.springframework.context.annotation.Bean;
  *       (name: {@code "cacheKeyGenerator"})</li>
  *   <li>Registers a {@link NoOpTenantKeyResolver} fallback when no custom resolver
  *       is present in the application context</li>
- *   <li>Installs {@link LoggingCacheErrorHandler} as the active error handler via
- *       {@link CachingConfigurer}</li>
+ *   <li>Registers {@link LoggingCacheErrorHandler} as the default error handler and installs
+ *       the active one through a {@link MCacheCachingConfigurer}, unless the application
+ *       defines its own {@link CachingConfigurer}</li>
  * </ol>
  *
  * <p>The {@link CacheManager} itself is registered by {@link MCacheRedisAutoConfiguration}
@@ -53,19 +54,13 @@ import org.springframework.context.annotation.Bean;
 @EnableCaching
 @EnableConfigurationProperties(MCacheProperties.class)
 @Slf4j
-public class MCacheAutoConfiguration implements CachingConfigurer {
+public class MCacheAutoConfiguration {
 
     /**
      * Name of the tenant-aware {@link KeyGenerator} bean, to use in
      * {@code @Cacheable(keyGenerator = ...)}. Declaring a bean with this name replaces the default one.
      */
     public static final String KEY_GENERATOR_BEAN_NAME = "cacheKeyGenerator";
-
-    private final CacheErrorHandler cacheErrorHandler;
-
-    public MCacheAutoConfiguration(CacheErrorHandler cacheErrorHandler) {
-        this.cacheErrorHandler = cacheErrorHandler;
-    }
 
     // -------------------------------------------------------------------------
     // TenantKeyResolver — fallback (NoOp) when no custom bean is provided
@@ -132,21 +127,37 @@ public class MCacheAutoConfiguration implements CachingConfigurer {
     }
 
     // -------------------------------------------------------------------------
-    // CachingConfigurer — wires the active CacheErrorHandler
+    // Error handling
     // -------------------------------------------------------------------------
 
     /**
-     * Wires the active {@link CacheErrorHandler} (default or consumer-provided)
-     * into Spring's cache infrastructure via the {@link CachingConfigurer} contract.
+     * Registers {@link LoggingCacheErrorHandler} as the default {@link CacheErrorHandler}.
      *
-     * <p>The bean is registered by {@link MCacheErrorHandlerAutoConfiguration},
-     * which runs before this class. Consumers override it by declaring their own
-     * {@code CacheErrorHandler} bean.
+     * <p>Skipped if the application declares its own {@code CacheErrorHandler} bean, which is
+     * then the one installed by {@link #mcacheCachingConfigurer(CacheErrorHandler)}.
      *
-     * @return the active error handler
+     * @return the logging error handler
      */
-    @Override
-    public CacheErrorHandler errorHandler() {
-        return cacheErrorHandler;
+    @Bean
+    @ConditionalOnMissingBean(CacheErrorHandler.class)
+    public CacheErrorHandler loggingCacheErrorHandler() {
+        log.debug("No CacheErrorHandler found — registering LoggingCacheErrorHandler");
+        return new LoggingCacheErrorHandler();
+    }
+
+    /**
+     * Installs the active {@link CacheErrorHandler} through a {@link CachingConfigurer}.
+     *
+     * <p>Spring accepts only one {@code CachingConfigurer}: when the application defines its own,
+     * this bean is skipped and the application must wire the error handler itself, for example by
+     * returning a {@link LoggingCacheErrorHandler} from its {@code errorHandler()} method.
+     *
+     * @param cacheErrorHandler the active error handler (default or application-provided)
+     * @return the caching configurer
+     */
+    @Bean
+    @ConditionalOnMissingBean(CachingConfigurer.class)
+    public CachingConfigurer mcacheCachingConfigurer(CacheErrorHandler cacheErrorHandler) {
+        return new MCacheCachingConfigurer(cacheErrorHandler);
     }
 }

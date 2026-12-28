@@ -19,7 +19,6 @@ class MCacheInMemoryFallbackTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(
-                    MCacheErrorHandlerAutoConfiguration.class,
                     MCacheAutoConfiguration.class,
                     MCacheRedisAutoConfiguration.class,
                     MCacheInMemoryAutoConfiguration.class))

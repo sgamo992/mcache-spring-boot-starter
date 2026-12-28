@@ -24,9 +24,9 @@ import org.springframework.cache.interceptor.CacheErrorHandler;
  *       continues</li>
  * </ul>
  *
- * <p>This bean is automatically registered as the active {@code CacheErrorHandler}
- * by {@link it.sgamo.mcache.autoconfigure.MCacheAutoConfiguration} via the
- * {@code CachingConfigurer} interface.
+ * <p>This bean is registered by {@link it.sgamo.mcache.autoconfigure.MCacheAutoConfiguration}
+ * and installed through {@link it.sgamo.mcache.autoconfigure.MCacheCachingConfigurer}, unless the
+ * application defines its own {@code CacheErrorHandler} or {@code CachingConfigurer}.
  *
  * <h2>Log format</h2>
  * <pre>{@code
