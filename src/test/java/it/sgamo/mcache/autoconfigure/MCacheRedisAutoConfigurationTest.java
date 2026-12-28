@@ -99,6 +99,18 @@ class MCacheRedisAutoConfigurationTest {
     }
 
     @Test
+    void transactionAware_isDisabledByDefault() {
+        withConnectionFactory.run(ctx -> assertThat(ctx.getBean(RedisCacheManager.class).isTransactionAware()).isFalse());
+    }
+
+    @Test
+    void transactionAware_canBeEnabled() {
+        withConnectionFactory
+                .withPropertyValues("mcache.redis.transaction-aware=true")
+                .run(ctx -> assertThat(ctx.getBean(RedisCacheManager.class).isTransactionAware()).isTrue());
+    }
+
+    @Test
     void builderCustomizers_areApplied() {
         RedisCacheManagerBuilderCustomizer customizer = builder -> builder.withCacheConfiguration(
                 "fromCustomizer", RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofSeconds(30)));

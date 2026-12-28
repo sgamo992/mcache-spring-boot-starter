@@ -107,6 +107,7 @@ spring.data.redis.password=your-secret   # optional
 | `mcache.default-ttl-minutes` | `long` | `60` | Default TTL in minutes |
 | `mcache.caches[n].name` | `String` | — | Cache name (matches `@Cacheable(value = "...")`) |
 | `mcache.caches[n].ttl-minutes` | `Long` | `null` (uses default) | TTL override for this cache |
+| `mcache.redis.transaction-aware` | `boolean` | `false` | Defer cache puts/evictions made inside a transaction until it commits (see below) |
 | `mcache.redis.allowed-packages` | `List<String>` | empty (any class) | Packages whose classes may be deserialized from Redis, besides `java.lang`, `java.util`, `java.time`, `java.math` |
 
 ---
@@ -320,6 +321,20 @@ Any cache name used in an annotation is created on first use; the caches listed 
 > and the per-cache TTLs) and has no size limit. It is not suitable
 > for production use with high-memory workloads. Add `spring-boot-starter-data-redis`
 > and configure `spring.data.redis.*` for production.
+
+---
+
+## Transactions (Redis)
+
+By default cache writes happen immediately. With `mcache.redis.transaction-aware=true`, a
+`@CachePut` or `@CacheEvict` executed inside a Spring-managed transaction is applied only when the
+transaction commits, and discarded on rollback, so the cache never holds data that the database
+rolled back. Outside a transaction the setting has no effect.
+
+> **Note:** with transaction awareness enabled, Spring Data Redis'
+> `RedisCacheManager#getCacheConfigurations()` fails because the caches are wrapped in a
+> `TransactionAwareCacheDecorator`; read a single cache configuration through `getCache(name)`
+> and the decorator's `getTargetCache()` instead.
 
 ---
 

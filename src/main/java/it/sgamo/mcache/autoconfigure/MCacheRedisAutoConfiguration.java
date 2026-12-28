@@ -53,6 +53,7 @@ import java.util.Map;
  *       Replace it by declaring a {@code RedisSerializer<Object>} bean named
  *       {@value #VALUE_SERIALIZER_BEAN_NAME}</li>
  *   <li>String key serialization via {@link StringRedisSerializer}</li>
+ *   <li>Transaction awareness from {@code mcache.redis.transaction-aware} (off by default)</li>
  *   <li>Every {@code RedisCacheManagerBuilderCustomizer} bean of the application, applied last,
  *       when {@code spring-boot-cache} is on the classpath</li>
  * </ul>
@@ -177,9 +178,12 @@ public class MCacheRedisAutoConfiguration {
         // --- Assemble the RedisCacheManager ---
         var builder = RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaultConfig)
-                .withInitialCacheConfigurations(cacheConfigs)
-                // Defer cache puts and evictions until the surrounding transaction commits
-                .transactionAware();
+                .withInitialCacheConfigurations(cacheConfigs);
+
+        // Optionally defer cache puts and evictions until the surrounding transaction commits
+        if (cacheProperties.getRedis().isTransactionAware()) {
+            builder.transactionAware();
+        }
 
         // Application customizers run last, so they can override any of the settings above
         if (MCacheRedisBuilderCustomizers.isAvailable(getClass().getClassLoader())) {
