@@ -66,7 +66,7 @@ import java.util.stream.Collectors;
  * spring.data.redis.port=6379
  * spring.data.redis.database=0
  * spring.data.redis.timeout=1000
- * spring.data.redis.password=secret   # optional
+ * spring.data.redis.password=${REDIS_PASSWORD}   # optional, read from the environment
  * }</pre>
  *
  * @see MCacheProperties
