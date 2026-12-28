@@ -1,0 +1,67 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Security vulnerabilities must not be
+        reported here: follow SECURITY.md instead.
+  - type: input
+    id: library-version
+    attributes:
+      label: Library version
+      description: Version or commit of mcache-spring-boot-starter
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: spring-boot-version
+    attributes:
+      label: Spring Boot version
+      placeholder: 4.2.1
+    validations:
+      required: true
+  - type: input
+    id: java-version
+    attributes:
+      label: Java version
+      placeholder: Temurin 21.0.5
+    validations:
+      required: true
+  - type: input
+    id: redis-version
+    attributes:
+      label: Redis version
+      description: Leave empty if you use the in-memory fallback
+      placeholder: "7.4"
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What you expected and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Configuration
+      description: The mcache.* and spring.data.redis.* properties, and any custom bean (key generator, resolver, error handler, cache manager). Remove passwords.
+      render: properties
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest code or project that shows the problem
+      placeholder: |
+        1. Annotate a method with ...
+        2. Call it twice with ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant log output; set logging.level.it.sgamo.mcache=DEBUG for more detail
+      render: text
