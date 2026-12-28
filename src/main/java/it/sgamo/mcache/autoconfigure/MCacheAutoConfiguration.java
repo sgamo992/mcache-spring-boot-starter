@@ -45,7 +45,8 @@ import org.springframework.context.annotation.Bean;
  * <h2>Minimal consumer setup</h2>
  * <pre>{@code
  * // Nothing needed — just add the dependency to pom.xml
- * // Optionally, implement TenantKeyResolver to enable multi-tenant key prefixing
+ * // Optionally, set mcache.tenant-aware=true and implement TenantKeyResolver
+ * // to enable multi-tenant key prefixing
  * }</pre>
  *
  * @see MCacheProperties
@@ -77,7 +78,8 @@ public class MCacheAutoConfiguration {
      * <p>With this bean active, cache keys will have no tenant prefix:
      * <pre>{@code findProducts/books}</pre>
      *
-     * <p>To enable tenant-prefixed keys, define your own bean:
+     * <p>To enable tenant-prefixed keys, set {@code mcache.tenant-aware=true} and define your
+     * own bean:
      * <pre>{@code
      * @Component
      * public class MyResolver implements TenantKeyResolver {

@@ -9,8 +9,10 @@ package it.sgamo.mcache.keygen;
  * any shared-cache pollution between different tenants.
  *
  * <h2>How to implement</h2>
- * <p>Register exactly one bean of this type in your Spring application context.
- * The starter detects it automatically via {@code @ConditionalOnMissingBean}.
+ * <p>Register exactly one bean of this type in your Spring application context and set
+ * {@code mcache.tenant-aware=true}: both are required. The bean replaces the library's
+ * {@link NoOpTenantKeyResolver}; with {@code mcache.tenant-aware=false} (the default) it is never
+ * called and keys have no prefix.
  *
  * <pre>{@code
  * @Component

@@ -435,12 +435,15 @@
                 </executions>
             </plugin>
 
-            <!-- Javadoc jar -->
+            <!-- Javadoc jar. Any doclint warning fails the build. The "missing" group is off only
+                 because it flags the implicit default constructors: classes get their constructors
+                 from Lombok or the compiler instead of hand-written, documented ones. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
                 <configuration>
                     <doclint>all,-missing</doclint>
+                    <failOnWarnings>true</failOnWarnings>
                 </configuration>
                 <executions>
                     <execution>

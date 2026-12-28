@@ -17,7 +17,7 @@ package it.sgamo.mcache.keygen;
  *
  * <h2>Replacing this bean</h2>
  * <p>Define your own {@code TenantKeyResolver} bean and the starter will use
- * that instead:
+ * that instead; set {@code mcache.tenant-aware=true} to apply its prefix:
  * <pre>{@code
  * @Component
  * public class MyResolver implements TenantKeyResolver {
