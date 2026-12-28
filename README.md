@@ -294,6 +294,10 @@ logging.level.it.sgamo.mcache.handler.LoggingCacheErrorHandler=DEBUG
 
 This prevents Redis downtime from crashing the application.
 
+> **Note on Redis writes:** Spring Data Redis 4 writes cache entries asynchronously, so a `PUT` that
+> fails because Redis is unreachable does not throw and never reaches the error handler: only the `GET`
+> failure is logged. The caller still receives the method result, which is simply not cached.
+
 ### Overriding the error handler
 
 If logging is not enough (e.g. you need alerts or want to rethrow), declare your own `CacheErrorHandler` bean — the library default is skipped automatically:
@@ -508,14 +512,22 @@ mcache.caches.categoryCache.ttl=1d
 ## Building from source
 
 ```bash
-cd submodule-test/
+# Unit and integration tests
+./mvnw verify
 
-# Build and install to local Maven repository
+# Build and install to the local Maven repository
 ./mvnw clean install
 
 # Build without tests
 ./mvnw clean install -DskipTests
 ```
+
+`./mvnw verify` runs:
+
+- **unit tests** (`*Test.java`, Surefire) with a mocked `RedisConnectionFactory`, no Redis needed;
+- **integration tests** (`*IT.java`, Failsafe) against a real Redis started by
+  [Testcontainers](https://testcontainers.com/). They need Docker; without it the Redis tests are
+  skipped and the build stays green.
 
 ---
 
