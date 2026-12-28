@@ -16,7 +16,6 @@ import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 
 /**
  * Main auto-configuration class for the cache starter.
@@ -163,29 +162,33 @@ public class MCacheAutoConfiguration implements CachingConfigurer {
      *   <li>Microservices that do not need distributed caching</li>
      * </ul>
      *
-     * <p><strong>Note:</strong> The in-memory cache has no TTL and no eviction
-     * by default. It is not suitable for production use with high-memory workloads.
+     * <p>The manager stays in <em>dynamic</em> mode: any cache name used by an
+     * annotation is created on first use. Caches listed in {@code mcache.caches}
+     * are created eagerly at startup so they are visible immediately.
      *
-     * @param cacheProperties the cache properties (used to pre-declare cache names)
-     * @return a {@link ConcurrentMapCacheManager} with cache names from the config
+     * <p><strong>Note:</strong> the in-memory cache ignores every TTL setting and
+     * has no eviction. It is not suitable for production use with high-memory workloads.
+     *
+     * @param cacheProperties the cache properties (used to pre-create the configured caches)
+     * @return a dynamic {@link ConcurrentMapCacheManager}
      */
     @Bean
-    @Primary
     @ConditionalOnMissingBean(CacheManager.class)
     @ConditionalOnMissingClass("org.springframework.data.redis.cache.RedisCacheManager")
     public CacheManager concurrentMapCacheManager(MCacheProperties cacheProperties) {
         log.info("Redis not on classpath — using ConcurrentMapCacheManager (in-memory fallback)");
 
-        // Pre-register all named caches so they are available immediately on startup.
-        // Additional cache names encountered at runtime will be created on-the-fly.
-        String[] cacheNames = cacheProperties.getCaches().stream()
-                .map(MCacheSpec::getName)
-                .toArray(String[]::new);
+        // The no-arg constructor keeps the manager dynamic. Passing cache names (even an
+        // empty array) would switch it to static mode, where unknown names return null.
+        var manager = new ConcurrentMapCacheManager();
 
-        ConcurrentMapCacheManager manager = new ConcurrentMapCacheManager(cacheNames);
-
-        // Allow Spring to create ad-hoc caches for any name not listed above
+        // Null values are not stored, consistently with the Redis cache manager
         manager.setAllowNullValues(false);
+
+        // getCache() on a dynamic manager creates the cache, so the configured ones exist at startup
+        cacheProperties.getCaches().stream()
+                .map(MCacheSpec::getName)
+                .forEach(manager::getCache);
 
         return manager;
     }

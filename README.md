@@ -267,7 +267,11 @@ ideal for:
 - Local development without Docker/Redis
 - Microservices that don't need distributed caching
 
-> **Note:** The in-memory cache has no TTL and no size limit. It is not suitable
+Any cache name used in an annotation is created on first use; the caches listed in
+`mcache.caches` are created at startup.
+
+> **Note:** The in-memory cache **ignores all TTL settings** (`mcache.default-ttl-minutes`
+> and the per-cache TTLs) and has no size limit. It is not suitable
 > for production use with high-memory workloads. Add `spring-boot-starter-data-redis`
 > and configure `spring.data.redis.*` for production.
 
