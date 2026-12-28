@@ -80,6 +80,28 @@ class MCacheAutoConfigurationTest {
     }
 
     @Test
+    void cacheKeyGenerator_coexistsWithOtherKeyGeneratorBeans() {
+        KeyGenerator other = (target, method, params) -> "other";
+        contextRunner
+                .withBean("otherKeyGenerator", KeyGenerator.class, () -> other)
+                .run(ctx -> {
+                    assertThat(ctx.getBean(MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME)).isInstanceOf(TenantAwareKeyGenerator.class);
+                    assertThat(ctx.getBean("otherKeyGenerator")).isSameAs(other);
+                });
+    }
+
+    @Test
+    void cacheKeyGenerator_isReplacedByABeanWithTheSameName() {
+        KeyGenerator custom = (target, method, params) -> "custom";
+        contextRunner
+                .withBean(MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME, KeyGenerator.class, () -> custom)
+                .run(ctx -> {
+                    assertThat(ctx).hasSingleBean(KeyGenerator.class);
+                    assertThat(ctx.getBean(MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME)).isSameAs(custom);
+                });
+    }
+
+    @Test
     void cacheKeyGenerator_usesRegisteredTenantKeyResolver_whenTenantAware() {
         contextRunner
                 .withPropertyValues("mcache.tenant-aware=true")

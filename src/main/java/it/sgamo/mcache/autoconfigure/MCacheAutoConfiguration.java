@@ -55,6 +55,12 @@ import org.springframework.context.annotation.Bean;
 @Slf4j
 public class MCacheAutoConfiguration implements CachingConfigurer {
 
+    /**
+     * Name of the tenant-aware {@link KeyGenerator} bean, to use in
+     * {@code @Cacheable(keyGenerator = ...)}. Declaring a bean with this name replaces the default one.
+     */
+    public static final String KEY_GENERATOR_BEAN_NAME = "cacheKeyGenerator";
+
     private final CacheErrorHandler cacheErrorHandler;
 
     public MCacheAutoConfiguration(CacheErrorHandler cacheErrorHandler) {
@@ -103,6 +109,9 @@ public class MCacheAutoConfiguration implements CachingConfigurer {
      * public List<ProductDto> findProducts(String category) { ... }
      * }</pre>
      *
+     * <p>Other {@link KeyGenerator} beans of the application do not affect it: only a bean
+     * with the same name replaces it.
+     *
      * <p>The tenant prefix is applied only when {@code mcache.tenant-aware=true}. Enabling it
      * without a custom {@link TenantKeyResolver} bean logs a warning, because the no-op resolver
      * never produces a prefix.
@@ -111,8 +120,8 @@ public class MCacheAutoConfiguration implements CachingConfigurer {
      * @param cacheProperties   the cache properties ({@code mcache.tenant-aware})
      * @return a configured {@link TenantAwareKeyGenerator}
      */
-    @Bean("cacheKeyGenerator")
-    @ConditionalOnMissingBean(KeyGenerator.class)
+    @Bean(KEY_GENERATOR_BEAN_NAME)
+    @ConditionalOnMissingBean(name = KEY_GENERATOR_BEAN_NAME)
     public KeyGenerator cacheKeyGenerator(TenantKeyResolver tenantKeyResolver, MCacheProperties cacheProperties) {
         var tenantAware = cacheProperties.isTenantAware();
         if (tenantAware && tenantKeyResolver instanceof NoOpTenantKeyResolver) {

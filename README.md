@@ -350,9 +350,11 @@ public CacheManager myCacheManager(RedisConnectionFactory factory) {
     return RedisCacheManager.builder(factory).build();
 }
 
-// Override the key generator
-@Bean
-public KeyGenerator myKeyGenerator() {
+// Replace the key generator: the bean name must be "cacheKeyGenerator"
+// (MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME). KeyGenerator beans with other
+// names are left alone and coexist with the library's one.
+@Bean(MCacheAutoConfiguration.KEY_GENERATOR_BEAN_NAME)
+public KeyGenerator cacheKeyGenerator() {
     return (target, method, params) -> method.getName();
 }
 
