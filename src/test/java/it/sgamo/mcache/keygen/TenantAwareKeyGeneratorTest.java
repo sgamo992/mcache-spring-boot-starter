@@ -7,9 +7,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Verifies the key format produced by {@link TenantAwareKeyGenerator}: tenant prefix, method name,
+ * parameter rendering (arrays, {@code null}, empty values) and the documented collisions.
+ */
 class TenantAwareKeyGeneratorTest {
 
-    // A real method to pass to generate() — we just need any Method instance
+    /**
+     * A real method to pass to {@code generate()}: only its name ends up in the key.
+     */
     private static final Method DUMMY_METHOD;
 
     static {
@@ -29,18 +35,18 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withTenantKey_prefixesTenantBeforeBaseKey() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "TENANT_A", true);
+        var generator = new TenantAwareKeyGenerator(() -> "TENANT_A", true);
 
-        Object key = generator.generate(this, DUMMY_METHOD, "arg1", 42);
+        var key = generator.generate(this, DUMMY_METHOD, "arg1", 42);
 
         assertThat(key).isEqualTo("TENANT_A_dummyMethod/arg1/42");
     }
 
     @Test
-    void generate_withTenantKey_andSingleParam() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "TENANT_X", true);
+    void generate_withTenantKeyAndSingleParam_prefixesTenant() {
+        var generator = new TenantAwareKeyGenerator(() -> "TENANT_X", true);
 
-        Object key = generator.generate(this, DUMMY_METHOD, "only");
+        var key = generator.generate(this, DUMMY_METHOD, "only");
 
         assertThat(key).isEqualTo("TENANT_X_dummyMethod/only");
     }
@@ -51,27 +57,27 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withNoOpResolver_returnsBaseKeyWithoutPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), true);
+        var generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), true);
 
-        Object key = generator.generate(this, DUMMY_METHOD, "arg1", 99);
+        var key = generator.generate(this, DUMMY_METHOD, "arg1", 99);
 
         assertThat(key).isEqualTo("dummyMethod/arg1/99");
     }
 
     @Test
     void generate_withEmptyTenantKey_returnsBaseKeyWithoutPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "", true);
+        var generator = new TenantAwareKeyGenerator(() -> "", true);
 
-        Object key = generator.generate(this, DUMMY_METHOD, "param");
+        var key = generator.generate(this, DUMMY_METHOD, "param");
 
         assertThat(key).isEqualTo("dummyMethod/param");
     }
 
     @Test
     void generate_withBlankTenantKey_returnsBaseKeyWithoutPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "   ", true);
+        var generator = new TenantAwareKeyGenerator(() -> "   ", true);
 
-        Object key = generator.generate(this, DUMMY_METHOD, "param");
+        var key = generator.generate(this, DUMMY_METHOD, "param");
 
         assertThat(key).isEqualTo("dummyMethod/param");
     }
@@ -148,19 +154,19 @@ class TenantAwareKeyGeneratorTest {
 
     @Test
     void generate_withNoParams_returnsMethodNameOnly() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), true);
+        var generator = new TenantAwareKeyGenerator(new NoOpTenantKeyResolver(), true);
 
-        Object key = generator.generate(this, DUMMY_METHOD);
+        var key = generator.generate(this, DUMMY_METHOD);
 
-        assertThat(key.toString()).isEqualTo("dummyMethod");
+        assertThat(key).isEqualTo("dummyMethod");
     }
 
     @Test
-    void generate_withTenantKey_andNoParams_includesTenantPrefix() {
-        TenantAwareKeyGenerator generator = new TenantAwareKeyGenerator(() -> "T1", true);
+    void generate_withTenantKeyAndNoParams_prefixesTenant() {
+        var generator = new TenantAwareKeyGenerator(() -> "T1", true);
 
-        Object key = generator.generate(this, DUMMY_METHOD);
+        var key = generator.generate(this, DUMMY_METHOD);
 
-        assertThat(key.toString()).isEqualTo("T1_dummyMethod");
+        assertThat(key).isEqualTo("T1_dummyMethod");
     }
 }

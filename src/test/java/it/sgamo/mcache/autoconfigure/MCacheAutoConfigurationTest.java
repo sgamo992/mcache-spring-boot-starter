@@ -26,6 +26,11 @@ import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+/**
+ * Verifies the beans registered by {@link MCacheAutoConfiguration}: tenant key resolver, key generator,
+ * error handler, caching configurer and the binding and validation of {@link MCacheProperties},
+ * including how each of them backs off in favour of an application-provided bean.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class MCacheAutoConfigurationTest {
 
@@ -81,7 +86,7 @@ class MCacheAutoConfigurationTest {
     @Test
     void noOpTenantKeyResolver_returnsEmptyString() {
         contextRunner.run(ctx -> {
-            TenantKeyResolver resolver = ctx.getBean(TenantKeyResolver.class);
+            var resolver = ctx.getBean(TenantKeyResolver.class);
             assertThat(resolver.resolveTenantKey()).isEmpty();
         });
     }
@@ -136,10 +141,9 @@ class MCacheAutoConfigurationTest {
                 .withPropertyValues("mcache.tenant-aware=true")
                 .withBean(TenantKeyResolver.class, () -> () -> "TENANT_B")
                 .run(ctx -> {
-                    KeyGenerator kg = ctx.getBean("cacheKeyGenerator", KeyGenerator.class);
-                    // generate a key and verify the tenant prefix is applied
-                    Object key = kg.generate(new Object(), Object.class.getMethods()[0]);
-                    assertThat(key.toString()).startsWith("TENANT_B_");
+                    var kg = ctx.getBean("cacheKeyGenerator", KeyGenerator.class);
+                    var method = Object.class.getMethod("hashCode");
+                    assertThat(kg.generate(new Object(), method)).isEqualTo("TENANT_B_hashCode");
                 });
     }
 
@@ -239,7 +243,7 @@ class MCacheAutoConfigurationTest {
     @Test
     void tenantAware_defaultsToFalse() {
         contextRunner.run(ctx -> {
-            MCacheProperties props = ctx.getBean(MCacheProperties.class);
+            var props = ctx.getBean(MCacheProperties.class);
             assertThat(props.isTenantAware()).isFalse();
         });
     }
@@ -249,7 +253,7 @@ class MCacheAutoConfigurationTest {
         contextRunner
                 .withPropertyValues("mcache.tenant-aware=true")
                 .run(ctx -> {
-                    MCacheProperties props = ctx.getBean(MCacheProperties.class);
+                    var props = ctx.getBean(MCacheProperties.class);
                     assertThat(props.isTenantAware()).isTrue();
                 });
     }
