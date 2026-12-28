@@ -1,10 +1,9 @@
 package it.sgamo.mcache.autoconfigure;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import it.sgamo.mcache.redis.MCacheRedisSerializerFactory;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -14,9 +13,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
+import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
+import tools.jackson.databind.JacksonModule;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -43,8 +43,10 @@ import java.util.Map;
  *       {@code spring.data.redis.*} properties)</li>
  *   <li>Per-cache TTLs from {@code mcache.caches} ({@link MCacheProperties})</li>
  *   <li>A default TTL from {@code mcache.default-ttl-minutes} ({@link MCacheProperties})</li>
- *   <li>JSON value serialization via {@link GenericJackson2JsonRedisSerializer}
- *       (safe for polymorphic types)</li>
+ *   <li>JSON value serialization built by {@link MCacheRedisSerializerFactory}: types are
+ *       preserved and deserialization is limited to {@code mcache.redis.allowed-packages}.
+ *       Replace it by declaring a {@code RedisSerializer<Object>} bean named
+ *       {@value #VALUE_SERIALIZER_BEAN_NAME}</li>
  *   <li>String key serialization via {@link StringRedisSerializer}</li>
  * </ul>
  *
@@ -69,6 +71,34 @@ import java.util.Map;
 public class MCacheRedisAutoConfiguration {
 
     /**
+     * Name of the {@code RedisSerializer<Object>} bean used for cache values.
+     */
+    public static final String VALUE_SERIALIZER_BEAN_NAME = "mcacheRedisValueSerializer";
+
+    /**
+     * Registers the JSON serializer used for cache values.
+     *
+     * <p>Every {@link JacksonModule} bean in the context is registered on the serializer's
+     * dedicated mapper. When {@code mcache.redis.allowed-packages} is empty every class can
+     * be deserialized and a warning is logged.
+     *
+     * @param cacheProperties the cache configuration properties
+     * @param modules         the Jackson modules available in the context
+     * @return the value serializer
+     */
+    @Bean(VALUE_SERIALIZER_BEAN_NAME)
+    @ConditionalOnMissingBean(name = VALUE_SERIALIZER_BEAN_NAME)
+    public RedisSerializer<Object> mcacheRedisValueSerializer(MCacheProperties cacheProperties,
+                                                              ObjectProvider<JacksonModule> modules) {
+        var allowedPackages = cacheProperties.getRedis().getAllowedPackages();
+        if (allowedPackages.isEmpty()) {
+            log.warn("mcache.redis.allowed-packages is empty: any class can be deserialized from the cache. "
+                    + "Set it to the packages of your cached types.");
+        }
+        return MCacheRedisSerializerFactory.create(allowedPackages, modules.orderedStream().toList());
+    }
+
+    /**
      * Builds and registers a {@link RedisCacheManager} configured from {@link MCacheProperties}.
      *
      * <p>The method:
@@ -83,25 +113,17 @@ public class MCacheRedisAutoConfiguration {
      *
      * @param connectionFactory the Redis connection factory provided by Spring Boot
      * @param cacheProperties   the cache configuration properties
+     * @param valueSerializer   the serializer for cache values
      * @return a fully configured {@link RedisCacheManager}
      */
     @Bean
     @ConditionalOnMissingBean(CacheManager.class)
     public CacheManager redisCacheManager(RedisConnectionFactory connectionFactory,
-                                          MCacheProperties cacheProperties) {
+                                          MCacheProperties cacheProperties,
+                                          @Qualifier(VALUE_SERIALIZER_BEAN_NAME) RedisSerializer<Object> valueSerializer) {
 
         log.info("Configuring RedisCacheManager (default TTL: {} min)",
                 cacheProperties.getDefaultTtlMinutes());
-
-        // --- Value serializer: JSON (polymorphic-safe) ---
-        // GenericJackson2JsonRedisSerializer stores the full Java type name in the JSON
-        // so that deserialization works correctly even for interface/abstract return types.
-        ObjectMapper objectMapper = new ObjectMapper();
-        objectMapper.registerModule(new JavaTimeModule());
-        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        objectMapper.activateDefaultTyping(LaissezFaireSubTypeValidator.instance,
-                ObjectMapper.DefaultTyping.NON_FINAL);
-        GenericJackson2JsonRedisSerializer jsonSerializer = new GenericJackson2JsonRedisSerializer(objectMapper);
 
         // --- Default cache configuration applied to all caches unless overridden ---
         RedisCacheConfiguration defaultConfig = RedisCacheConfiguration.defaultCacheConfig()
@@ -116,7 +138,7 @@ public class MCacheRedisAutoConfiguration {
                         RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
                 // Values are serialized as JSON
                 .serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(jsonSerializer))
+                        RedisSerializationContext.SerializationPair.fromSerializer(valueSerializer))
                 // Apply the global default TTL
                 .entryTtl(Duration.ofMinutes(cacheProperties.getDefaultTtlMinutes()));
 

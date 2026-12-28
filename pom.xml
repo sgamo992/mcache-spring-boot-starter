@@ -101,10 +101,10 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- JSR-310 (java.time) support for Jackson — required for LocalDate/LocalDateTime serialization -->
+        <!-- Jackson 3: JSON value serialization for Redis (java.time and Optional support are built in) -->
         <dependency>
-            <groupId>com.fasterxml.jackson.datatype</groupId>
-            <artifactId>jackson-datatype-jsr310</artifactId>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
             <optional>true</optional>
         </dependency>
 

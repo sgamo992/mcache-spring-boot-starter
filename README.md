@@ -39,6 +39,16 @@ If you want Redis caching (recommended for production), also add:
 </dependency>
 ```
 
+Cache values are stored in Redis as JSON with **Jackson 3**. Web applications already have it;
+otherwise add it too (the version comes from the Spring Boot BOM):
+
+```xml
+<dependency>
+    <groupId>tools.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+</dependency>
+```
+
 That's it. The starter registers itself automatically via Spring Boot's auto-configuration mechanism — no `@Import` or `@EnableXxx` needed.
 
 ---
@@ -96,6 +106,7 @@ spring.data.redis.password=your-secret   # optional
 | `mcache.default-ttl-minutes` | `long` | `60` | Default TTL in minutes |
 | `mcache.caches[n].name` | `String` | — | Cache name (matches `@Cacheable(value = "...")`) |
 | `mcache.caches[n].ttl-minutes` | `Long` | `null` (uses default) | TTL override for this cache |
+| `mcache.redis.allowed-packages` | `List<String>` | empty (any class) | Packages whose classes may be deserialized from Redis, besides `java.lang`, `java.util`, `java.time`, `java.math` |
 
 ---
 
@@ -277,6 +288,39 @@ Any cache name used in an annotation is created on first use; the caches listed 
 
 ---
 
+## Value serialization (Redis)
+
+Values are written as JSON together with their Java type, so a value read from the cache has the
+same class it had when it was stored: records, final classes, `Long`, `BigDecimal`, `LocalDate`,
+`Instant`, enums, arrays and polymorphic collections all round-trip unchanged.
+
+The serializer uses its own Jackson mapper, so changes to the application's web JSON settings do not
+change the format of the data in Redis. `JacksonModule` beans in the context are registered on it.
+
+### Restricting deserializable classes
+
+Because the type is read from the stored JSON, restrict which classes may be instantiated:
+
+```properties
+mcache.redis.allowed-packages=com.example.catalog.dto,com.example.shared
+```
+
+Classes in `java.lang`, `java.util`, `java.time` and `java.math`, and arrays, are always allowed.
+When the property is empty **every class is accepted** and a warning is logged at startup: set it
+in production, especially if other systems can write to the same Redis instance.
+
+### Known limitations
+
+- Immutable JDK collections (`List.of`, `Set.of`, `Map.of`) come back as equal collections of the
+  same interface (`List`, `Set`, `Map`), but not of the same implementation class.
+- `Optional` values are not stored as such: Spring's cache abstraction unwraps `Optional` return
+  values before storing them and wraps them again on read.
+
+To replace the serializer, declare a `RedisSerializer<Object>` bean named `mcacheRedisValueSerializer`
+(see below).
+
+---
+
 ## Overriding defaults
 
 All beans are registered with `@ConditionalOnMissingBean`, so you can override
@@ -305,6 +349,12 @@ public TenantKeyResolver myResolver() {
 @Bean
 public CacheErrorHandler myCacheErrorHandler() {
     return new MyCacheErrorHandler();
+}
+
+// Override the Redis value serializer (the bean name matters)
+@Bean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME)
+public RedisSerializer<Object> mcacheRedisValueSerializer() {
+    return RedisSerializer.json();
 }
 ```
 
@@ -376,12 +426,17 @@ src/main/java/it/sgamo/mcache/
 │   ├── MCacheAutoConfiguration.java              Main auto-config: EnableCaching, KeyGenerator, fallback CacheManager
 │   ├── MCacheErrorHandlerAutoConfiguration.java  Registers CacheErrorHandler (overridable)
 │   ├── MCacheProperties.java                     @ConfigurationProperties("mcache")
+│   ├── MCacheRedisProperties.java                Redis settings (mcache.redis.*)
 │   ├── MCacheSpec.java                           Per-cache TTL override (mcache.caches[n])
 │   └── MCacheRedisAutoConfiguration.java         RedisCacheManager (conditional on classpath)
 ├── keygen/
 │   ├── TenantKeyResolver.java                    Interface: implement to enable tenant-prefixed keys
 │   ├── TenantAwareKeyGenerator.java              KeyGenerator implementation
 │   └── NoOpTenantKeyResolver.java                Default resolver (no prefix)
+├── redis/
+│   ├── MCacheRedisSerializerFactory.java         Builds the JSON value serializer and its type validator
+│   ├── MCacheJsonRedisSerializer.java            RedisSerializer that keeps the Java type of each value
+│   └── MCacheTypeResolverBuilder.java            Jackson default typing for every non-primitive type
 └── handler/
     └── LoggingCacheErrorHandler.java             Swallows cache errors and logs WARN
 

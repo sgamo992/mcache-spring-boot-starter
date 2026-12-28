@@ -68,4 +68,9 @@ public class MCacheProperties {
      * for that cache. Caches not listed here use {@link #defaultTtlMinutes}.
      */
     private List<MCacheSpec> caches = new ArrayList<>();
+
+    /**
+     * Redis-specific settings ({@code mcache.redis.*}).
+     */
+    private MCacheRedisProperties redis = new MCacheRedisProperties();
 }

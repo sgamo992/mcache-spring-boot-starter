@@ -4,6 +4,7 @@ import it.sgamo.mcache.handler.LoggingCacheErrorHandler;
 import it.sgamo.mcache.keygen.NoOpTenantKeyResolver;
 import it.sgamo.mcache.keygen.TenantAwareKeyGenerator;
 import it.sgamo.mcache.keygen.TenantKeyResolver;
+import it.sgamo.mcache.redis.MCacheJsonRedisSerializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -13,6 +14,7 @@ import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.serializer.RedisSerializer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -121,6 +123,27 @@ class MCacheAutoConfigurationTest {
     void cacheManager_isRegistered() {
         contextRunner.run(ctx ->
                 assertThat(ctx).hasSingleBean(CacheManager.class));
+    }
+
+    // -------------------------------------------------------------------------
+    // Redis value serializer
+    // -------------------------------------------------------------------------
+
+    @Test
+    void valueSerializer_isRegisteredByDefault() {
+        contextRunner.run(ctx -> assertThat(ctx.getBean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME))
+                .isInstanceOf(MCacheJsonRedisSerializer.class));
+    }
+
+    @Test
+    void customValueSerializer_withTheSameName_replacesTheDefault() {
+        RedisSerializer<Object> custom = RedisSerializer.java();
+        contextRunner
+                .withBean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME, RedisSerializer.class, () -> custom)
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(ctx.getBean(MCacheRedisAutoConfiguration.VALUE_SERIALIZER_BEAN_NAME)).isSameAs(custom);
+                });
     }
 
     @Test
