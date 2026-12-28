@@ -1,0 +1,9 @@
+# Normalize all text files to LF, regardless of the contributor's core.autocrlf
+* text=auto eol=lf
+
+# Windows scripts must keep CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary files
+*.jar binary

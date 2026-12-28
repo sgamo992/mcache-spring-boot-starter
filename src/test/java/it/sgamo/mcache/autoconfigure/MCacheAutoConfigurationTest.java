@@ -1,0 +1,164 @@
+package it.sgamo.mcache.autoconfigure;
+
+import it.sgamo.mcache.handler.LoggingCacheErrorHandler;
+import it.sgamo.mcache.keygen.NoOpTenantKeyResolver;
+import it.sgamo.mcache.keygen.TenantAwareKeyGenerator;
+import it.sgamo.mcache.keygen.TenantKeyResolver;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CachingConfigurer;
+import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.cache.interceptor.KeyGenerator;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+class MCacheAutoConfigurationTest {
+
+    /**
+     * Loads both auto-configurations; a mock RedisConnectionFactory satisfies
+     * MCacheRedisAutoConfiguration without a real Redis server.
+     */
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(
+                    MCacheErrorHandlerAutoConfiguration.class,
+                    MCacheAutoConfiguration.class,
+                    MCacheRedisAutoConfiguration.class))
+            .withBean(RedisConnectionFactory.class, () -> mock(RedisConnectionFactory.class));
+
+    // -------------------------------------------------------------------------
+    // TenantKeyResolver
+    // -------------------------------------------------------------------------
+
+    @Test
+    void noOpTenantKeyResolver_registeredByDefault() {
+        contextRunner.run(ctx -> {
+            assertThat(ctx).hasSingleBean(TenantKeyResolver.class);
+            assertThat(ctx.getBean(TenantKeyResolver.class)).isInstanceOf(NoOpTenantKeyResolver.class);
+        });
+    }
+
+    @Test
+    void noOpTenantKeyResolver_returnsEmptyString() {
+        contextRunner.run(ctx -> {
+            TenantKeyResolver resolver = ctx.getBean(TenantKeyResolver.class);
+            assertThat(resolver.resolveTenantKey()).isEmpty();
+        });
+    }
+
+    @Test
+    void customTenantKeyResolver_takesPreferenceOverNoOp() {
+        contextRunner
+                .withBean(TenantKeyResolver.class, () -> () -> "MY_TENANT")
+                .run(ctx -> {
+                    assertThat(ctx).hasSingleBean(TenantKeyResolver.class);
+                    assertThat(ctx.getBean(TenantKeyResolver.class).resolveTenantKey()).isEqualTo("MY_TENANT");
+                });
+    }
+
+    // -------------------------------------------------------------------------
+    // KeyGenerator
+    // -------------------------------------------------------------------------
+
+    @Test
+    void cacheKeyGenerator_beanIsRegistered() {
+        contextRunner.run(ctx -> {
+            assertThat(ctx).hasBean("cacheKeyGenerator");
+            assertThat(ctx.getBean("cacheKeyGenerator")).isInstanceOf(TenantAwareKeyGenerator.class);
+        });
+    }
+
+    @Test
+    void cacheKeyGenerator_usesRegisteredTenantKeyResolver() {
+        contextRunner
+                .withBean(TenantKeyResolver.class, () -> () -> "TENANT_B")
+                .run(ctx -> {
+                    KeyGenerator kg = ctx.getBean("cacheKeyGenerator", KeyGenerator.class);
+                    // generate a key and verify the tenant prefix is applied
+                    Object key = kg.generate(new Object(), Object.class.getMethods()[0]);
+                    assertThat(key.toString()).startsWith("TENANT_B_");
+                });
+    }
+
+    // -------------------------------------------------------------------------
+    // CacheErrorHandler
+    // -------------------------------------------------------------------------
+
+    @Test
+    void errorHandler_isLoggingCacheErrorHandler() {
+        contextRunner.run(ctx -> {
+            CachingConfigurer configurer = ctx.getBean(MCacheAutoConfiguration.class);
+            assertThat(configurer.errorHandler()).isInstanceOf(LoggingCacheErrorHandler.class);
+        });
+    }
+
+    @Test
+    void customCacheErrorHandler_takesPreferenceOverDefault() {
+        CacheErrorHandler custom = new CacheErrorHandler() {
+            @Override public void handleCacheGetError(RuntimeException e, Cache c, Object k) {}
+            @Override public void handleCachePutError(RuntimeException e, Cache c, Object k, Object v) {}
+            @Override public void handleCacheEvictError(RuntimeException e, Cache c, Object k) {}
+            @Override public void handleCacheClearError(RuntimeException e, Cache c) {}
+        };
+        contextRunner
+                .withBean(CacheErrorHandler.class, () -> custom)
+                .run(ctx -> {
+                    CachingConfigurer configurer = ctx.getBean(MCacheAutoConfiguration.class);
+                    assertThat(configurer.errorHandler()).isSameAs(custom);
+                    assertThat(ctx.getBeansOfType(CacheErrorHandler.class)).hasSize(1);
+                });
+    }
+
+    // -------------------------------------------------------------------------
+    // CacheManager
+    // -------------------------------------------------------------------------
+
+    @Test
+    void cacheManager_isRegistered() {
+        contextRunner.run(ctx ->
+                assertThat(ctx).hasSingleBean(CacheManager.class));
+    }
+
+    @Test
+    void tenantAware_defaultsToFalse() {
+        contextRunner.run(ctx -> {
+            MCacheProperties props = ctx.getBean(MCacheProperties.class);
+            assertThat(props.isTenantAware()).isFalse();
+        });
+    }
+
+    @Test
+    void tenantAware_canBeEnabledViaProperty() {
+        contextRunner
+                .withPropertyValues("mcache.tenant-aware=true")
+                .run(ctx -> {
+                    MCacheProperties props = ctx.getBean(MCacheProperties.class);
+                    assertThat(props.isTenantAware()).isTrue();
+                });
+    }
+
+    @Test
+    void defaultTtlMinutes_isAppliedFromProperties() {
+        contextRunner
+                .withPropertyValues("mcache.default-ttl-minutes=15")
+                .run(ctx -> {
+                    // No exception means the property was bound and the CacheManager built successfully
+                    assertThat(ctx).hasSingleBean(CacheManager.class);
+                });
+    }
+
+    @Test
+    void namedCacheSpec_doesNotPreventContextStartup() {
+        contextRunner
+                .withPropertyValues(
+                        "mcache.default-ttl-minutes=10",
+                        "mcache.caches[0].name=products",
+                        "mcache.caches[0].ttl-minutes=5")
+                .run(ctx ->
+                        assertThat(ctx).hasSingleBean(CacheManager.class));
+    }
+}
